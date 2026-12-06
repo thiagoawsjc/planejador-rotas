@@ -133,6 +133,7 @@ table.ag td:hover{background:#f6fafb}
     <div class="row">
       <button class="btn a" id="bAddSel" disabled>Adicionar selecionados à rota ativa</button>
       <button class="btn s" id="bSelAll">Marcar todos</button>
+      <button class="btn s d" id="bDelSel" disabled>Excluir selecionados</button>
     </div>
     <div class="row" id="geoRow">
       <button class="btn" id="bGeo">Localizar endereços sem coordenadas</button>
@@ -343,6 +344,7 @@ function renderClients(){
   $('#geoInfo').textContent=pend?`${pend} sem coordenadas`:'Todos localizados';
   $('#bGeo').disabled=!pend&&!geoRunning;
   $('#bAddSel').disabled=!(a&&sel.size);
+  $('#bDelSel').disabled=!sel.size;$('#bDelSel').textContent=sel.size?`Excluir ${sel.size} selecionados`:'Excluir selecionados';
   $('#bAddSel').textContent=a?`Adicionar ${sel.size||''} selecionados a "${a.nome}"`:'Crie ou abra uma rota para adicionar';
 }
 $('#q').oninput=renderClients;$('#cf').onchange=renderClients;
@@ -358,6 +360,7 @@ $('#cliList').addEventListener('click',e=>{
 });
 $('#bSelAll').onclick=()=>{const l=filteredClients();const all=l.every(c=>sel.has(c.id));l.forEach(c=>all?sel.delete(c.id):sel.add(c.id));renderClients()};
 $('#bAddSel').onclick=()=>{const a=act();if(!a)return;let n=0;for(const id of sel)if(!a.paradas.includes(id)){a.paradas.push(id);n++}sel.clear();save();renderAll();toast(n+' clientes adicionados a '+a.nome)};
+$('#bDelSel').onclick=()=>{const n=sel.size;if(!n)return;if(!confirm(`Excluir ${n} cliente(s) selecionado(s)? Eles também saem de todas as rotas. Dá para voltar com Desfazer.`))return;S.clients=S.clients.filter(c=>!sel.has(c.id));S.routes.forEach(r=>r.paradas=r.paradas.filter(id=>!sel.has(id)));sel.clear();save();renderAll();toast(n+' clientes excluídos. Use Desfazer se precisar.')};
 $('#bNewCli').onclick=()=>editClient(null);
 
 function editClient(id){
