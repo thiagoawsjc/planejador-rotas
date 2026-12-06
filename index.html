@@ -96,14 +96,40 @@ table.ag td:hover{background:#f6fafb}
 #prog i{display:block;height:100%;width:0;background:var(--acc)}
 .prev{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;font-size:12px}
 .prev table{border-collapse:collapse;width:100%}.prev td,.prev th{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;white-space:nowrap}
+main.wide{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(200px,36%)}
+main.wide aside{border-right:0;border-bottom:1px solid var(--line)}
+#p-roteiro.on{display:flex;flex-direction:column;padding:10px 12px}
+.rtbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.rtbar select{width:auto;padding:6px 8px}
+.rtwrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table.rt{border-collapse:separate;border-spacing:0;width:100%;min-width:1320px;font-size:12.5px;table-layout:fixed}
+table.rt thead th{position:sticky;top:0;background:#eef5f8;font-weight:600;color:var(--mut);padding:5px 4px;text-align:left;z-index:2;border-bottom:1px solid var(--line)}
+table.rt thead tr.fl th{top:27px;padding:3px 3px 5px}
+table.rt thead input,table.rt thead select{padding:3px 6px;font-size:12px;border-radius:4px}
+table.rt td{padding:3px 6px;border-bottom:1px solid #e8f0f3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.rt tbody tr{cursor:pointer}table.rt tbody tr:hover td{background:#f2f8fa}
+table.rt tbody tr.sel td{background:#c8384a;color:#fff}
+table.rt .dc{width:42px;text-align:center;padding:2px}table.rt .d1{border-left:1px solid var(--line)}
+.dbtn{width:24px;height:24px;border-radius:50%;border:0;color:#fff;font:700 12px/1 Inter,sans-serif;cursor:pointer;padding:0}
+.dbtn.on{background:#1f9d55}.dbtn.off{background:#e05252;opacity:.75}.dbtn:hover{opacity:1;transform:scale(1.12)}
+.nc{color:#e05252;font-size:10px}
+.daypanel{position:absolute;z-index:500;right:10px;top:58px;background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(6,34,46,.2);padding:6px 8px;font-size:12px;max-width:calc(100% - 70px)}
+.dphead{border:0;background:none;font:600 13px Inter,sans-serif;color:var(--ink);cursor:pointer;padding:2px 0 4px}
+.dprow{display:flex;align-items:center;gap:4px;margin:3px 0}
+.dpdot{width:12px;height:12px;border-radius:50%;flex:none}.dpn{width:28px;font-weight:600}
+.dpb{border:1.5px solid var(--c,#9fb3bc);background:#fff;color:var(--c,var(--ink));border-radius:6px;padding:3px 6px;font:600 11px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.dpb.on{background:var(--c);color:#fff}
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:block;padding:10px;font-size:12px}#print table{width:100%;border-collapse:collapse}#print td,#print th{border:1px solid #999;padding:4px;text-align:left}body{overflow:visible;height:auto;display:block}}
-@media(max-width:820px){body{overflow:auto;height:auto}main{grid-template-columns:1fr;display:flex;flex-direction:column-reverse}#mapwrap{height:58vh}aside{border-right:0}.pane{max-height:none}}
+@media(max-width:820px){main.wide{flex-direction:column}main.wide #p-roteiro{height:70vh}#mapwrap{min-height:40vh}body{overflow:auto;height:auto}main{grid-template-columns:1fr;display:flex;flex-direction:column-reverse}#mapwrap{height:58vh}aside{border-right:0}.pane{max-height:none}}
 </style>
 </head>
 <body>
 <header>
   <h1>Planejador de <span>Rotas</span></h1>
+  <span id="cloudName" style="font-size:13px;opacity:.85"></span>
+  <button class="hb" id="bCloudQuick" title="Salvar o roteiro atual online">☁ Salvar</button>
+  <button class="hb" id="bCloud">Roteiros online</button>
   <button class="hb" id="bUndo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
   <button class="hb" id="bBackup">Salvar backup</button>
   <button class="hb" id="bRestore">Restaurar backup</button>
@@ -112,11 +138,26 @@ table.ag td:hover{background:#f6fafb}
 <main>
 <aside>
   <nav class="tabs">
+    <button data-tab="roteiro">Roteiro</button>
     <button data-tab="clientes" class="on">Clientes</button>
     <button data-tab="rotas">Rotas</button>
     <button data-tab="agenda">Agenda</button>
     <button data-tab="importar">Importar</button>
   </nav>
+
+  <section class="pane" id="p-roteiro">
+    <div class="rtbar">
+      <b id="rtCount"></b><span class="grow"></span>
+      <select id="rtDia" aria-label="Dia"></select>
+      <select id="rtSem" aria-label="Semana"><option value="1">Semana 1</option><option value="2">Semana 2</option></select>
+      <button class="btn" id="rtDraw">Desenhar roteiro</button>
+      <button class="btn s" id="rtAll">Ver todos</button>
+      <button class="btn" id="rtGeo">Obter coordenadas</button>
+      <span class="muted" id="geoInfo2"></span>
+    </div>
+    <p class="muted" style="margin:0 0 6px">Semana 1 = 1ª e 3ª semanas do mês; Semana 2 = 2ª e 4ª. Verde = visita, vermelho = sem visita. Marcar Seg 1 e Seg 2 = toda segunda. Clique na linha para ver no mapa; dois cliques para editar.</p>
+    <div class="rtwrap"><table class="rt"><thead id="rtHead"></thead><tbody id="rtBody"></tbody></table></div>
+  </section>
 
   <section class="pane on" id="p-clientes">
     <div class="row"><input id="q" class="grow" placeholder="Buscar por nome, código, endereço, bairro, cidade"></div>
@@ -176,15 +217,12 @@ table.ag td:hover{background:#f6fafb}
 <div id="mapwrap">
   <div id="map"></div>
   <div class="mapbar">
-    <div class="chipbox">Semana
-      <select id="fWeek"><option value="0">Todas</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
-      Dia <select id="fDay"><option value="">Todos</option></select>
-    </div>
-    <div class="chipbox">Alfinetes
-      <select id="fPins"><option value="all">Todos</option><option value="filtro">Só das rotas filtradas</option><option value="semrota">Só sem rota</option></select>
-    </div>
     <div class="chipbox" id="buildBadge">Montando: clique nos alfinetes &nbsp;<button class="btn s" id="bStopBuild">Parar</button></div>
     <div class="chipbox" id="pickBadge"><span id="pickTxt">Clique no mapa para posicionar</span>&nbsp;<button class="btn s" id="bPickCancel">Cancelar</button></div>
+  </div>
+  <div class="daypanel" id="dayPanel">
+    <button class="dphead" id="dpToggle" aria-expanded="true">Dias no mapa ▾</button>
+    <div id="dpBody"></div>
   </div>
 </div>
 </main>
@@ -227,8 +265,13 @@ const act=()=>route(S.active);
 const hasXY=c=>c&&c.lat!=null&&c.lng!=null;
 const fullAddr=c=>[c.endereco&&(c.endereco+(c.numero?', '+c.numero:'')),c.bairro,c.cidade&&(c.cidade+(c.uf?' - '+c.uf:'')),c.cep].filter(Boolean).join(', ');
 const routesOf=id=>S.routes.filter(r=>r.paradas.includes(id));
-const fWeek=()=>+$('#fWeek').value, fDay=()=>$('#fDay').value;
-const routeVisible=r=>(!fWeek()||r.semanas.includes(fWeek()))&&(!fDay()||r.dia===fDay());
+const DAYC={seg:'#e53935',ter:'#f57c00',qua:'#c9a000',qui:'#2e9d4a',sex:'#1e66d0',sab:'#8e44ad'};
+/* tipo de visita: '1' = semana 1 (1ª e 3ª do mês), '2' = semana 2 (2ª e 4ª), 'S' = semanal */
+const routeType=r=>r.semanas.some(w=>w%2)&&r.semanas.some(w=>!(w%2))?'S':r.semanas.some(w=>w%2)?'1':'2';
+let MF;try{MF=JSON.parse(localStorage.getItem(KEY+'_mapf'))}catch(e){}
+if(!MF||!MF.d)MF={d:Object.fromEntries(DAYS.map(([k])=>[k,{1:true,2:true,S:true}])),sem:true};
+const saveMF=()=>{try{localStorage.setItem(KEY+'_mapf',JSON.stringify(MF))}catch(e){}};
+const routeVisible=r=>!!(MF.d[r.dia]&&MF.d[r.dia][routeType(r)]);
 const when=r=>`${FREQ[r.freq]} · sem. ${r.semanas.join(', ')||'-'} · ${DAYN[r.dia]||'sem dia'}`;
 
 /* ---------- mapa ---------- */
@@ -249,7 +292,7 @@ function pinIcon(color,label,big,hollow){
 }
 function renderMap(){
   pinLayer.clearLayers();lineLayer.clearLayers();markers={};
-  const a=act(),mode=$('#fPins').value;
+  const a=act();
   const vis=S.routes.filter(routeVisible);
   const visIds=new Set(vis.flatMap(r=>r.paradas));
   for(const c of S.clients){
@@ -257,12 +300,12 @@ function renderMap(){
     const rs=routesOf(c.id);
     const inA=a&&a.paradas.includes(c.id);
     if(!inA){
-      if(mode==='filtro'&&!visIds.has(c.id))continue;
-      if(mode==='semrota'&&rs.length)continue;
+      if(rs.length&&!visIds.has(c.id))continue;
+      if(!rs.length&&!MF.sem)continue;
     }
     let icon;
     if(inA)icon=pinIcon(a.cor,a.paradas.indexOf(c.id)+1,true);
-    else{const r=rs.find(routeVisible)||rs[0];icon=r?pinIcon(r.cor,'',false,!routeVisible(r)):pinIcon('#7f8f98','',false,true)}
+    else{const r=rs.find(routeVisible);icon=r?pinIcon(DAYC[r.dia]||r.cor,routeType(r)):pinIcon('#7f8f98','',false,true)}
     const m=L.marker([c.lat,c.lng],{icon,title:c.nome,draggable:false,zIndexOffset:inA?1000:0}).addTo(pinLayer);
     m.on('click',()=>pinClick(c.id));
     m.on('dragend',e=>{const p=e.target.getLatLng();c.lat=+p.lat.toFixed(6);c.lng=+p.lng.toFixed(6);c.geo='manual';e.target.dragging.disable();save();renderAll();toast('Posição de '+c.nome+' atualizada')});
@@ -282,6 +325,7 @@ function renderMap(){
 function fitAll(){const pts=S.clients.filter(hasXY).map(c=>[c.lat,c.lng]);if(pts.length){map.fitBounds(pts,{padding:[40,40],maxZoom:15});fitted=true}}
 function pinClick(id){
   const c=cli(id),a=act();
+  if(rtSel!==id){rtSel=id;const tr=document.querySelector(`#rtBody tr[data-id="${id}"]`);document.querySelectorAll('#rtBody tr.sel').forEach(x=>x.classList.remove('sel'));if(tr){tr.classList.add('sel');tr.scrollIntoView({block:'nearest'})}}
   if(build&&a){toggleStop(id);return}
   const rs=routesOf(id);
   const inA=a&&a.paradas.includes(id);
@@ -310,8 +354,18 @@ function setPick(p,txt){pick=p;$('#pickBadge').classList.toggle('on',!!p);if(txt
 $('#bPickCancel').onclick=()=>setPick(null);
 function setBuild(on){build=on&&!!act();$('#buildBadge').classList.toggle('on',build);renderRoutes()}
 $('#bStopBuild').onclick=()=>setBuild(false);
-DAYS.forEach(([k,v])=>$('#fDay').insertAdjacentHTML('beforeend',`<option value="${k}">${v}</option>`));
-['#fWeek','#fDay','#fPins'].forEach(s=>$(s).onchange=()=>{renderMap();renderRoutes()});
+function renderDayPanel(){
+  const cnt=(d,t)=>new Set(S.routes.filter(r=>r.dia===d&&routeType(r)===t).flatMap(r=>r.paradas)).size;
+  $('#dpBody').innerHTML=DAYS.map(([d,n])=>`<div class="dprow"><span class="dpdot" style="background:${DAYC[d]}"></span><span class="dpn">${n.slice(0,3)}</span>${[['1','Sem 1'],['2','Sem 2'],['S','Semanal']].map(([t,l])=>`<button class="dpb ${MF.d[d][t]?'on':''}" style="--c:${DAYC[d]}" data-d="${d}" data-t="${t}" title="${n} · ${l}: ${cnt(d,t)} clientes" aria-pressed="${MF.d[d][t]}">${l}</button>`).join('')}</div>`).join('')+
+  `<div class="dprow"><button class="dpb ${MF.sem?'on':''}" style="--c:#7f8f98" data-sem="1">Sem rota</button><button class="dpb" data-all="1">Todos</button><button class="dpb" data-all="0">Nenhum</button></div>`;
+}
+$('#dpBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.d){const o=MF.d[b.dataset.d];o[b.dataset.t]=!o[b.dataset.t]}
+  else if(b.dataset.sem)MF.sem=!MF.sem;
+  else if(b.dataset.all){const v=b.dataset.all==='1';DAYS.forEach(([d])=>MF.d[d]={1:v,2:v,S:v});MF.sem=v}
+  saveMF();renderDayPanel();renderMap();renderRoutes()});
+$('#dpToggle').onclick=()=>{const hid=$('#dpBody').hidden=!$('#dpBody').hidden;$('#dpToggle').setAttribute('aria-expanded',!hid);$('#dpToggle').textContent='Dias no mapa '+(hid?'▸':'▾')};
+if(innerWidth<700)$('#dpToggle').click();
 
 /* ---------- clientes ---------- */
 function filteredClients(){
@@ -341,7 +395,7 @@ function renderClients(){
       <button class="btn s" data-ed="${c.id}" title="Editar">✎</button></li>`}).join('')||'<p class="muted">Nenhum cliente. Vá na aba Importar ou clique em "+ Novo cliente".</p>';
   $('#cliMore').textContent=list.length>max?`Mostrando ${max} de ${list.length}. Use a busca para refinar.`:`${list.length} de ${S.clients.length} clientes`;
   const pend=S.clients.filter(c=>!hasXY(c)).length;
-  $('#geoInfo').textContent=pend?`${pend} sem coordenadas`:'Todos localizados';
+  $('#geoInfo').textContent=$('#geoInfo2').textContent=pend?`${pend} sem coordenadas`:'Todos localizados';
   $('#bGeo').disabled=!pend&&!geoRunning;
   $('#bAddSel').disabled=!(a&&sel.size);
   $('#bDelSel').disabled=!sel.size;$('#bDelSel').textContent=sel.size?`Excluir ${sel.size} selecionados`:'Excluir selecionados';
@@ -418,17 +472,17 @@ $('#bGeo').onclick=async()=>{
   const pend=S.clients.filter(c=>!hasXY(c)&&c.geo!=='falhou');
   const pend2=pend.length?pend:S.clients.filter(c=>!hasXY(c));
   if(!pend2.length)return;
-  geoRunning=true;geoStop=false;$('#bGeo').textContent='Parar';$('#prog').hidden=false;
+  geoRunning=true;geoStop=false;$('#bGeo').textContent=$('#rtGeo').textContent='Parar';$('#prog').hidden=false;
   let ok=0,fail=0;
   for(let i=0;i<pend2.length&&!geoStop;i++){
-    const c=pend2[i];$('#geoInfo').textContent=`${i+1}/${pend2.length}: ${c.nome}`;
+    const c=pend2[i];$('#geoInfo').textContent=$('#geoInfo2').textContent=`${i+1}/${pend2.length}: ${c.nome}`;
     const r=await geocode(c);
     if(r){c.lat=r.lat;c.lng=r.lng;c.geo=r.exato?'auto':'aprox';ok++}else{c.geo='falhou';fail++}
     $('#prog i').style.width=((i+1)/pend2.length*100)+'%';
     save(false);if(i%5===0)renderMap();
     await sleep(1100);
   }
-  geoRunning=false;$('#bGeo').textContent='Localizar endereços sem coordenadas';$('#prog').hidden=true;
+  geoRunning=false;$('#bGeo').textContent='Localizar endereços sem coordenadas';$('#rtGeo').textContent='Obter coordenadas';$('#prog').hidden=true;
   undo=[];fitted=false;renderAll();
   const ap=S.clients.filter(c=>c.geo==='aprox').length;toast(`${ok} localizados, ${fail} não encontrados${ap?', '+ap+' com posição aproximada (filtre "Posição aproximada" para conferir)':''}.`);
 };
@@ -655,15 +709,15 @@ function doImport(){
   if(mkR){
     const order=Object.values(groups).sort((a,b)=>DAYS.findIndex(d=>d[0]===a.dia)-DAYS.findIndex(d=>d[0]===b.dia)||a.semanas[0]-b.semanas[0]||a.freq.localeCompare(b.freq));
     for(const gr of order){
-      const nome=`${DAYN[gr.dia]} · ${gr.freq==='semanal'?'Semanal':gr.freq==='quinzenal'?'Sem. '+gr.semanas.join(' e '):'Mensal sem. '+gr.semanas[0]}`;
+      const nome=routeName(gr.freq,gr.semanas,gr.dia);
       const paradas=gr.list.sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
       let r=S.routes.find(x=>x.nome===nome);
       if(r){r.paradas=paradas;r.freq=gr.freq;r.semanas=gr.semanas;r.dia=gr.dia}
-      else{S.routes.push({id:uid(),nome,freq:gr.freq,semanas:gr.semanas,dia:gr.dia,cor:COLORS[S.routes.length%COLORS.length],paradas,retorno:false,obs:''})}
+      else{S.routes.push({id:uid(),nome,freq:gr.freq,semanas:gr.semanas,dia:gr.dia,cor:DAYC[gr.dia]||COLORS[S.routes.length%COLORS.length],paradas,retorno:false,obs:''})}
       nr++;
     }
   }
-  save();fitted=false;$('#impMap').innerHTML='';$('#taImp').value='';setTab(nr?'agenda':'clientes');renderAll();
+  save();fitted=false;$('#impMap').innerHTML='';$('#taImp').value='';setTab(nr?'roteiro':'clientes');renderAll();
   const pend=S.clients.filter(c=>!hasXY(c)).length;
   toast(`${add} clientes novos, ${up} atualizados${nr?', '+nr+' rotas criadas':''}.${pend?' Agora, na aba Clientes, clique em "Localizar endereços sem coordenadas".':''}`);
 }
@@ -696,12 +750,148 @@ C010;Hortifruti Exemplo Mooca;Rua da Mooca;2500;Mooca;São Paulo;SP;03104-000;(1
 C011;Pet Shop Exemplo Perdizes;Rua Cardoso de Almeida;900;Perdizes;São Paulo;SP;05013-000;(11) 0000-0011;-23,5375;-46,6745
 C012;Conveniência Exemplo Itaim;Rua João Cachoeira;400;Itaim Bibi;São Paulo;SP;04535-000;(11) 0000-0012;-23,5850;-46,6770`;
 
+/* ---------- roteiro (tabela com Seg 1, Seg 2...) ---------- */
+let rtSel=null;
+const routeName=(freq,semanas,dia)=>`${DAYN[dia]} · ${freq==='semanal'?'Semanal':freq==='quinzenal'?'Sem. '+semanas.join(' e '):'Mensal sem. '+semanas[0]}`;
+function findOrCreateRoute(freq,semanas,dia){
+  const k=semanas.join('');
+  let r=S.routes.find(x=>x.nome===routeName(freq,semanas,dia))||S.routes.find(x=>x.dia===dia&&x.freq===freq&&x.semanas.join('')===k);
+  if(!r){r={id:uid(),nome:routeName(freq,semanas,dia),freq,semanas:semanas.slice(),dia,cor:DAYC[dia]||COLORS[S.routes.length%COLORS.length],paradas:[],retorno:false,obs:''};S.routes.push(r)}
+  return r;
+}
+/* semana 1 do ciclo = semanas 1 e 3 do mês; semana 2 = semanas 2 e 4 */
+function dayState(id,dia){
+  const rs=S.routes.filter(r=>r.dia===dia&&r.paradas.includes(id));
+  return{w1:rs.some(r=>r.semanas.some(w=>w%2===1)),w2:rs.some(r=>r.semanas.some(w=>w%2===0))};
+}
+function toggleDayWeek(id,dia,k){
+  const st=dayState(id,dia);if(k===1)st.w1=!st.w1;else st.w2=!st.w2;
+  S.routes.filter(r=>r.dia===dia).forEach(r=>{const i=r.paradas.indexOf(id);if(i>=0)r.paradas.splice(i,1)});
+  if(st.w1&&st.w2)findOrCreateRoute('semanal',[1,2,3,4],dia).paradas.push(id);
+  else if(st.w1)findOrCreateRoute('quinzenal',[1,3],dia).paradas.push(id);
+  else if(st.w2)findOrCreateRoute('quinzenal',[2,4],dia).paradas.push(id);
+  save();renderAll();
+}
+function rtFiltered(){
+  const n=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const f={};document.querySelectorAll('#p-roteiro [data-f]').forEach(i=>{if(i.value.trim())f[i.dataset.f]=n(i.value.trim())});
+  const vis=$('#rtFVis').value;
+  return S.clients.filter(c=>{
+    for(const k in f){const v=k==='endereco'?c.endereco+' '+(c.numero||''):c[k];if(!n(v).includes(f[k]))return false}
+    if(vis==='sem'&&routesOf(c.id).length)return false;
+    if(vis==='nc'&&hasXY(c))return false;
+    if(vis==='aprox'&&c.geo!=='aprox')return false;
+    if(vis.includes('|')){const [d,k]=vis.split('|');const s=dayState(c.id,d);if(!(k==='1'?s.w1:s.w2))return false}
+    return true;
+  }).sort((a,b)=>String(a.codigo||a.nome).localeCompare(String(b.codigo||b.nome),'pt-BR',{numeric:true}));
+}
+function renderRoteiro(){
+  const list=rtFiltered(),max=1500;
+  $('#rtCount').textContent=`Clientes: ${list.length} encontrados`+(list.length>max?` (mostrando ${max}, use os filtros)`:'');
+  $('#rtBody').innerHTML=list.slice(0,max).map(c=>{
+    const cells=DAYS.map(([d,nm])=>{const s=dayState(c.id,d);return [1,2].map(k=>{const on=k===1?s.w1:s.w2;
+      return `<td class="dc${k===1?' d1':''}"><button class="dbtn ${on?'on':'off'}" data-d="${d}" data-k="${k}" title="${nm} ${k}: ${on?'visita':'sem visita'}" aria-pressed="${on}">${on?'✓':'✕'}</button></td>`}).join('')}).join('');
+    return `<tr data-id="${c.id}" class="${rtSel===c.id?'sel':''}"><td>${hasXY(c)?'':'<span class="nc" title="Sem coordenadas">●</span> '}${esc(c.codigo)}</td><td>${esc(c.nome)}</td><td>${esc(c.endereco)}${c.numero?', '+esc(c.numero):''}</td><td>${esc(c.bairro)}</td><td>${esc(c.cidade)}</td>${cells}</tr>`}).join('')
+    ||`<tr><td colspan="${5+DAYS.length*2}" class="muted" style="padding:16px">Nenhum cliente encontrado.</td></tr>`;
+}
+$('#rtHead').innerHTML=`<tr><th style="width:118px">Código</th><th style="width:22%">Nome</th><th style="width:18%">Endereço</th><th style="width:12%">Bairro</th><th style="width:12%">Cidade</th>${DAYS.map(([d,n])=>`<th class="dc d1">${n.slice(0,3)} 1</th><th class="dc">${n.slice(0,3)} 2</th>`).join('')}</tr>
+ <tr class="fl">${['codigo','nome','endereco','bairro','cidade'].map(k=>`<th><input data-f="${k}" aria-label="Filtrar ${k}"></th>`).join('')}<th colspan="${DAYS.length*2}"><select id="rtFVis" aria-label="Filtrar visitas"><option value="">Todos</option><option value="sem">Sem visita</option><option value="nc">Sem coordenadas</option><option value="aprox">Posição aproximada</option>${DAYS.flatMap(([d,n])=>[1,2].map(k=>`<option value="${d}|${k}">Visita ${n} ${k}</option>`)).join('')}</select></th></tr>`;
+DAYS.forEach(([d,n])=>$('#rtDia').insertAdjacentHTML('beforeend',`<option value="${d}">${n}</option>`));
+$('#rtHead').addEventListener('input',renderRoteiro);
+$('#rtBody').addEventListener('click',e=>{
+  const b=e.target.closest('.dbtn'),tr=e.target.closest('tr[data-id]');if(!tr)return;
+  rtSel=tr.dataset.id;
+  if(b){toggleDayWeek(rtSel,b.dataset.d,+b.dataset.k);return}
+  document.querySelectorAll('#rtBody tr.sel').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');
+  const c=cli(rtSel);
+  if(hasXY(c)){map.setView([c.lat,c.lng],Math.max(map.getZoom(),15));setTimeout(()=>pinClick(c.id),200)}
+  else toast('Sem coordenadas. Use "Obter coordenadas" ou dê dois cliques na linha para editar.');
+});
+$('#rtBody').addEventListener('dblclick',e=>{const tr=e.target.closest('tr[data-id]');if(tr&&!e.target.closest('.dbtn'))editClient(tr.dataset.id)});
+$('#rtDraw').onclick=()=>{
+  const d=$('#rtDia').value,w=$('#rtSem').value;
+  S.active=null;setBuild(false);DAYS.forEach(([k])=>MF.d[k]={1:false,2:false,S:false});MF.d[d]={1:w==='1',2:w==='2',S:true};MF.sem=false;saveMF();save(false);renderAll();
+  const rs=S.routes.filter(routeVisible),ids=new Set(rs.flatMap(r=>r.paradas));
+  const pts=[...ids].map(cli).filter(hasXY).map(c=>[c.lat,c.lng]);
+  if(pts.length)map.fitBounds(pts,{padding:[40,40],maxZoom:15});
+  toast(`${DAYN[d]} ${w==='1'?'1':'2'}: ${ids.size} clientes em ${rs.length} rota(s)${ids.size>pts.length?', '+(ids.size-pts.length)+' sem coordenadas':''}.`);
+};
+$('#rtAll').onclick=()=>{DAYS.forEach(([k])=>MF.d[k]={1:true,2:true,S:true});MF.sem=true;saveMF();renderAll();fitAll()};
+$('#rtGeo').onclick=()=>$('#bGeo').click();
+/* ---------- roteiros online (repositório privado no GitHub) ---------- */
+const CK=KEY+'_cloud';
+let CL;try{CL=JSON.parse(localStorage.getItem(CK))}catch(e){}
+CL=Object.assign({repo:'thiagoawsjc/planejador-rotas-dados',token:''},CL||{});
+const saveCL=()=>{try{localStorage.setItem(CK,JSON.stringify(CL))}catch(e){}};
+const slug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'roteiro';
+const b64e=t=>{const b=new TextEncoder().encode(t);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function gh(path,opt={}){
+  if(!CL.token)throw new Error('Configure o acesso primeiro.');
+  const r=await fetch(`https://api.github.com/repos/${CL.repo}/contents/${path}`,{...opt,headers:{Authorization:'Bearer '+CL.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===404)return null;
+  if(r.status===401)throw new Error('Chave de acesso inválida ou vencida.');
+  if(r.status===403)throw new Error('A chave não tem permissão de escrita neste repositório.');
+  if(!r.ok)throw new Error('GitHub respondeu '+r.status);
+  return r.status===204?{}:r.json();
+}
+async function cloudList(){const l=await gh('roteiros');return (l||[]).filter(f=>f.name.endsWith('.json'))}
+async function cloudSave(nome){
+  const path=`roteiros/${slug(nome)}.json`;
+  const old=await gh(path);
+  const body={nome,salvoEm:new Date().toISOString(),dados:{clients:S.clients,routes:S.routes,base:S.base}};
+  await gh(path,{method:'PUT',body:JSON.stringify({message:'Salvar roteiro: '+nome,content:b64e(JSON.stringify(body)),...(old?{sha:old.sha}:{})})});
+  S.nome=nome;S.salvoOnline=body.salvoEm;save(false);renderCloudName();
+}
+async function cloudOpen(name){
+  const f=await gh('roteiros/'+name);if(!f)throw new Error('Roteiro não encontrado');
+  let txt;
+  if(f.content)txt=b64d(f.content);else{const r=await fetch(f.download_url,{headers:{Authorization:'Bearer '+CL.token}});txt=await r.text()}
+  const d=JSON.parse(txt);
+  S=Object.assign({clients:[],routes:[],base:null,active:null},d.dados,{nome:d.nome,salvoOnline:d.salvoEm,active:null});
+  save();fitted=false;renderAll();renderCloudName();
+}
+function renderCloudName(){$('#cloudName').textContent=S.nome?'Roteiro: '+S.nome:'Roteiro sem nome'}
+function cloudSetup(){
+  openModal(`<h2>Acesso aos roteiros online</h2>
+   <p class="muted">Os roteiros ficam num repositório <b>privado</b> do seu GitHub. Cada aparelho precisa desta configuração uma vez.</p>
+   <label class="f" for="clRepo">Repositório (usuário/nome)</label><input id="clRepo" value="${esc(CL.repo)}">
+   <label class="f" for="clTok">Chave de acesso do GitHub (começa com github_pat_)</label><input id="clTok" type="password" autocomplete="off" value="${esc(CL.token)}" placeholder="Cole a chave aqui">
+   <p class="muted">Para criar a chave: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>, escolha só o repositório de dados e dê permissão <b>Contents: Read and write</b>.</p>
+   <div class="row"><button class="btn p" id="clOk">Salvar e testar</button><button class="btn" id="clCancel">Cancelar</button>${CL.token?'<button class="btn d" id="clForget">Esquecer chave neste aparelho</button>':''}</div><p class="muted" id="clMsg"></p>`);
+  $('#clCancel').onclick=closeModal;
+  if($('#clForget'))$('#clForget').onclick=()=>{CL.token='';saveCL();closeModal();toast('Chave removida deste aparelho')};
+  $('#clOk').onclick=async()=>{CL.repo=$('#clRepo').value.trim();CL.token=$('#clTok').value.trim();saveCL();$('#clMsg').textContent='Testando...';
+    try{await cloudList();$('#clMsg').textContent='Conectado!';setTimeout(cloudPanel,500)}catch(e){$('#clMsg').textContent=e.message}};
+}
+async function cloudPanel(){
+  if(!CL.token)return cloudSetup();
+  openModal(`<h2>Roteiros online</h2>
+   <label class="f" for="clNome">Nome do roteiro</label>
+   <div class="row"><input id="clNome" class="grow" value="${esc(S.nome||'')}" placeholder="Ex.: Roteiro Thiago dezembro"><button class="btn a" id="clSave">Salvar online</button></div>
+   <h3>Salvos</h3><ul class="list" id="clList"><li class="muted">Carregando...</li></ul>
+   <div class="row" style="margin-top:12px"><button class="btn" id="clClose">Fechar</button><button class="btn s" id="clCfg">Configurar acesso</button></div><p class="muted" id="clMsg"></p>`);
+  $('#clClose').onclick=closeModal;$('#clCfg').onclick=cloudSetup;
+  $('#clSave').onclick=async()=>{const n=$('#clNome').value.trim();if(!n)return $('#clMsg').textContent='Dê um nome ao roteiro.';$('#clMsg').textContent='Salvando...';
+    try{await cloudSave(n);$('#clMsg').textContent='Salvo online: '+n;loadList()}catch(e){$('#clMsg').textContent=e.message}};
+  const loadList=async()=>{try{const l=await cloudList();
+    $('#clList').innerHTML=l.length?l.map(f=>`<li class="cl" style="cursor:default"><div class="t"><b>${esc(f.name.replace(/\.json$/,''))}</b></div><button class="btn s" data-open="${esc(f.name)}">Abrir</button><button class="btn s d" data-del="${esc(f.name)}" data-sha="${esc(f.sha)}">Excluir</button></li>`).join(''):'<li class="muted">Nenhum roteiro salvo ainda.</li>'}
+    catch(e){$('#clList').innerHTML=`<li class="muted">${esc(e.message)}</li>`}};
+  $('#clList').onclick=async e=>{const o=e.target.dataset.open,d=e.target.dataset.del;
+    if(o){if(!confirm('Abrir este roteiro? Os dados atuais deste aparelho serão substituídos (salve antes se precisar).'))return;$('#clMsg').textContent='Abrindo...';try{await cloudOpen(o);closeModal();toast('Roteiro aberto: '+S.nome)}catch(err){$('#clMsg').textContent=err.message}}
+    if(d){if(!confirm('Excluir o roteiro online "'+d+'"?'))return;try{await gh('roteiros/'+d,{method:'DELETE',body:JSON.stringify({message:'Excluir roteiro',sha:e.target.dataset.sha})});loadList()}catch(err){$('#clMsg').textContent=err.message}}};
+  loadList();
+}
+$('#bCloud').onclick=cloudPanel;
+$('#bCloudQuick').onclick=async()=>{if(!CL.token||!S.nome)return cloudPanel();toast('Salvando online...');try{await cloudSave(S.nome);toast('Salvo online: '+S.nome)}catch(e){toast(e.message)}};
+renderCloudName();
 /* ---------- abas e render ---------- */
-function setTab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+function setTab(t){$('main').classList.toggle('wide',t==='roteiro');setTimeout(()=>map.invalidateSize(),60);document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-function renderAll(){renderClients();renderRoutes();renderAgenda();renderMap()}
+function renderAll(){renderDayPanel();renderRoteiro();renderClients();renderRoutes();renderAgenda();renderMap()}
+S.routes.forEach(r=>{if(r.nome===routeName(r.freq,r.semanas,r.dia)&&DAYC[r.dia])r.cor=DAYC[r.dia]});
 renderAll();
-if(!S.clients.length)setTab('importar');
+if(!S.clients.length)setTab('importar');else setTab('roteiro');
 }
 </script>
 </body>
