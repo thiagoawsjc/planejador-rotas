@@ -563,10 +563,6 @@ $('#bUndo').onclick=doUndo;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();doUndo()}if(e.key==='Escape'){closeModal();setPick(null);if(build)setBuild(false)}});
 
 /* ---------- importação ---------- */
-const ALIAS={codigo:['codigo','cod','id','codcliente','codigocliente','clienteid'],nome:['nome','cliente','razaosocial','nomefantasia','fantasia','nomecliente','empresa'],
- endereco:['endereco','logradouro','rua','address','enderecocompleto'],numero:['numero','n','no','num','nro'],bairro:['bairro'],cidade:['cidade','municipio'],uf:['uf','estado'],
- cep:['cep'],telefone:['telefone','fone','celular','whatsapp','tel','contato'],obs:['obs','observacao','observacoes'],lat:['lat','latitude'],lng:['lng','lon','long','longitude']};
-const normH=h=>String(h??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 function parseText(t){
   t=t.replace(/^﻿/,'');const first=t.split(/\r?\n/)[0]||'';
   const d=['\t',';',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
@@ -578,33 +574,91 @@ function parseText(t){
   if(f||row.length){row.push(f);rows.push(row)}
   return rows.filter(r=>r.some(x=>String(x).trim()));
 }
+const ALIAS={codigo:['codigo','cod','id','codcliente','codigocliente','clienteid','cnpj','cpfcnpj'],nome:['nome','cliente','razaosocial','nomefantasia','fantasia','nomecliente','empresa'],
+ endereco:['endereco','logradouro','rua','address','enderecocompleto'],numero:['numero','n','no','num','nro'],bairro:['bairro'],cidade:['cidade','municipio'],uf:['uf','estado'],
+ cep:['cep'],telefone:['telefone','fone','celular','whatsapp','tel','contato'],obs:['obs','observacao','observacoes'],lat:['lat','latitude'],lng:['lng','lon','long','longitude']};
+const normH=h=>String(h??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const DAYH={segundafeira:'seg',segunda:'seg',tercafeira:'ter',terca:'ter',quartafeira:'qua',quarta:'qua',quintafeira:'qui',quinta:'qui',sextafeira:'sex',sexta:'sex',sabado:'sab'};
+/* "CASSIANO RICARDO, nº 521 - PQ RESIDENCIAL AQUARIUS - SAO JOSE DOS CAMPOS - SP" */
+function splitAddr(s){
+  const p=String(s||'').split(/\s+-\s+/).map(x=>x.trim());
+  if(p.length<3)return null;
+  const o={endereco:p[0],numero:'',bairro:'',cidade:'',uf:''};
+  if(/^[A-Z]{2}$/i.test(p[p.length-1])){o.uf=p.pop().toUpperCase()}
+  o.cidade=p.pop()||'';o.endereco=p.shift();o.bairro=p.join(' - ');
+  const m=o.endereco.match(/^(.*?),?\s*(?:n[º°o]\.?|num\.?|nro\.?)\s*([\w\/-]+)\s*$/i)||o.endereco.match(/^(.*?),\s*(\d[\w\/-]*)\s*$/);
+  if(m){o.endereco=m[1].replace(/,\s*$/,'').trim();o.numero=m[2]}
+  if(/^(s\/?n|0)$/i.test(o.numero))o.numero='';
+  return o;
+}
+const cleanTel=t=>{t=String(t||'').trim();const d=t.replace(/\D/g,'');return(!d||/^(\d)\1+$/.test(d))?'':t};
+function roteiroCols(H){
+  const n=H.map(normH);
+  const q=n.indexOf('quinzenal'),w=n.indexOf('semana'),base=n.indexOf('base');
+  const days=n.map((h,i)=>[DAYH[h],i]).filter(x=>x[0]);
+  return days.length?{q,w,base,days}:null;
+}
 let impRows=null;
 function showMapping(rows){
   if(rows.length<2)return $('#impMap').innerHTML='<p class="muted">Não encontrei linhas. Inclua a linha de cabeçalho e pelo menos um cliente.</p>';
   impRows=rows;const H=rows[0];
   const guess=k=>H.findIndex(h=>ALIAS[k].includes(normH(h)));
-  const labels={codigo:'Código',nome:'Nome *',endereco:'Endereço',numero:'Número',bairro:'Bairro',cidade:'Cidade',uf:'UF',cep:'CEP',telefone:'Telefone',obs:'Observação',lat:'Latitude',lng:'Longitude'};
-  $('#impMap').innerHTML=`<h3>${rows.length-1} linhas encontradas. Confira as colunas:</h3><div class="g2">${Object.keys(ALIAS).map(k=>{const g=guess(k);return `<div><label class="f" for="m_${k}">${labels[k]}</label><select id="m_${k}"><option value="-1">(não usar)</option>${H.map((h,i)=>`<option value="${i}" ${i===g?'selected':''}>${esc(h||'Coluna '+(i+1))}</option>`).join('')}</select></div>`}).join('')}</div>
+  const labels={codigo:'Código / CNPJ',nome:'Nome *',endereco:'Endereço',numero:'Número',bairro:'Bairro',cidade:'Cidade',uf:'UF',cep:'CEP',telefone:'Telefone',obs:'Observação',lat:'Latitude',lng:'Longitude'};
+  const rc=roteiroCols(H);
+  $('#impMap').innerHTML=`<h3>${rows.length-1} linhas encontradas. Confira as colunas:</h3>
+   ${rc?`<div class="card"><b>Planilha de roteiro reconhecida.</b> As colunas ${rc.q>=0?'Quinzenal, ':''}${rc.w>=0?'Semana e ':''}dias da semana viram rotas prontas, na ordem de visita da planilha.
+     <label style="display:block;margin-top:8px;font-size:14px"><input type="checkbox" id="mRot" checked> Criar as rotas a partir da planilha</label>
+     <label class="f" for="mNao">Clientes com Quinzenal = "Não" são visitados</label>
+     <select id="mNao"><option value="semanal">Toda semana (semanal)</option><option value="mensal">Uma vez por mês, na semana indicada (mensal)</option></select></div>`:''}
+   <p class="muted">Se o endereço vier completo numa coluna só (rua, nº, bairro, cidade, UF separados por " - "), o app separa sozinho.</p>
+   <div class="g2">${Object.keys(ALIAS).map(k=>{const g=guess(k);return `<div><label class="f" for="m_${k}">${labels[k]}</label><select id="m_${k}"><option value="-1">(não usar)</option>${H.map((h,i)=>`<option value="${i}" ${i===g?'selected':''}>${esc(h||'Coluna '+(i+1))}</option>`).join('')}</select></div>`}).join('')}</div>
    <h3>Prévia</h3><div class="prev"><table><tr>${H.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${rows.slice(1,8).map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>
    <label style="display:block;margin:10px 0;font-size:14px"><input type="checkbox" id="mUpd" checked> Atualizar clientes com o mesmo código em vez de duplicar</label>
-   <div class="row"><button class="btn p" id="bImp">Importar clientes</button></div>`;
+   <div class="row"><button class="btn p" id="bImp">Importar</button></div>`;
   $('#bImp').onclick=doImport;
 }
 function doImport(){
   const m={};Object.keys(ALIAS).forEach(k=>m[k]=+$('#m_'+k).value);
   if(m.nome<0)return toast('Escolha a coluna do nome');
-  const upd=$('#mUpd').checked;let add=0,up=0;
+  const H=impRows[0],rc=roteiroCols(H),mkR=rc&&$('#mRot')?.checked,nao=$('#mNao')?.value||'semanal';
+  const upd=$('#mUpd').checked;let add=0,up=0;const groups={};
   for(const r of impRows.slice(1)){
     const g=k=>m[k]>=0?String(r[m[k]]??'').trim():'';
-    const o={codigo:g('codigo'),nome:g('nome'),endereco:g('endereco'),numero:g('numero'),bairro:g('bairro'),cidade:g('cidade'),uf:g('uf'),cep:g('cep'),telefone:g('telefone'),obs:g('obs'),lat:num(g('lat')),lng:num(g('lng'))};
+    let cod=g('codigo');
+    if(cod&&rc&&rc.base>=0&&m.codigo!==rc.base&&String(r[rc.base]??'').trim())cod+='/'+String(r[rc.base]).trim();
+    const o={codigo:cod,nome:g('nome'),endereco:g('endereco'),numero:g('numero'),bairro:g('bairro'),cidade:g('cidade'),uf:g('uf'),cep:g('cep'),telefone:cleanTel(g('telefone')),obs:g('obs'),lat:num(g('lat')),lng:num(g('lng'))};
     if(!o.nome)continue;
+    if(!o.numero&&!o.cidade){const sp=splitAddr(o.endereco);if(sp)Object.assign(o,sp)}
     if(o.lat!=null&&(Math.abs(o.lat)>90||Math.abs(o.lng)>180)){o.lat=o.lng=null}
-    const ex=upd&&o.codigo&&S.clients.find(c=>c.codigo===o.codigo);
-    if(ex){Object.assign(ex,o,{lat:o.lat??ex.lat,lng:o.lng??ex.lng});up++}else{S.clients.push({id:uid(),...o});add++}
+    let c=upd&&o.codigo&&S.clients.find(x=>x.codigo===o.codigo);
+    if(c){Object.assign(c,o,{lat:o.lat??c.lat,lng:o.lng??c.lng});up++}else{c={id:uid(),...o};S.clients.push(c);add++}
+    if(mkR){
+      const quin=rc.q>=0&&/^s/i.test(normH(r[rc.q]));
+      const sem=Math.min(4,Math.max(1,parseInt(rc.w>=0?r[rc.w]:1)||1));
+      const freq=quin?'quinzenal':nao;
+      const semanas=freq==='semanal'?[1,2,3,4]:freq==='quinzenal'?[sem,((sem+1)%4)+1].sort():[sem];
+      for(const [dia,i] of rc.days){
+        const v=String(r[i]??'').trim();if(!v)continue;
+        const key=freq+'|'+semanas.join('')+'|'+dia;
+        (groups[key]=groups[key]||{freq,semanas,dia,list:[]}).list.push([num(v)??999,c.id]);
+      }
+    }
   }
-  save();fitted=false;$('#impMap').innerHTML='';$('#taImp').value='';setTab('clientes');renderAll();
+  let nr=0;
+  if(mkR){
+    const order=Object.values(groups).sort((a,b)=>DAYS.findIndex(d=>d[0]===a.dia)-DAYS.findIndex(d=>d[0]===b.dia)||a.semanas[0]-b.semanas[0]||a.freq.localeCompare(b.freq));
+    for(const gr of order){
+      const nome=`${DAYN[gr.dia]} · ${gr.freq==='semanal'?'Semanal':gr.freq==='quinzenal'?'Sem. '+gr.semanas.join(' e '):'Mensal sem. '+gr.semanas[0]}`;
+      const paradas=gr.list.sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+      let r=S.routes.find(x=>x.nome===nome);
+      if(r){r.paradas=paradas;r.freq=gr.freq;r.semanas=gr.semanas;r.dia=gr.dia}
+      else{S.routes.push({id:uid(),nome,freq:gr.freq,semanas:gr.semanas,dia:gr.dia,cor:COLORS[S.routes.length%COLORS.length],paradas,retorno:false,obs:''})}
+      nr++;
+    }
+  }
+  save();fitted=false;$('#impMap').innerHTML='';$('#taImp').value='';setTab(nr?'agenda':'clientes');renderAll();
   const pend=S.clients.filter(c=>!hasXY(c)).length;
-  toast(`${add} clientes novos, ${up} atualizados.${pend?' Agora clique em "Localizar endereços sem coordenadas".':''}`);
+  toast(`${add} clientes novos, ${up} atualizados${nr?', '+nr+' rotas criadas':''}.${pend?' Agora, na aba Clientes, clique em "Localizar endereços sem coordenadas".':''}`);
 }
 $('#bParse').onclick=()=>showMapping(parseText($('#taImp').value));
 $('#fImp').onchange=async e=>{
