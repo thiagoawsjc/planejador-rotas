@@ -1,0 +1,4 @@
+﻿codigo;nome;endereco;numero;bairro;cidade;uf;cep;telefone;obs;latitude;longitude
+C001;Padaria Exemplo;Avenida Paulista;1578;Bela Vista;São Paulo;SP;01310-200;(11) 0000-0001;Visitar de manhã;;
+C002;Mercado Exemplo;Rua dos Pinheiros;500;Pinheiros;São Paulo;SP;05422-001;(11) 0000-0002;;;
+C003;Farmácia Exemplo;Rua Domingos de Morais;1000;Vila Mariana;São Paulo;SP;04010-100;(11) 0000-0003;;-23,5893;-46,6366

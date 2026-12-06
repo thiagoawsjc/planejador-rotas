@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planejador de Rotas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: ferramenta de trabalho, clara e direta, para quem monta roteiro de visitas.
+   IDEA: um mapa de vendedor com alfinetes coloridos e uma agenda de 4 semanas ao lado.
+   PICTURE: o próprio mapa, grande, com rotas desenhadas na cor de cada roteiro.
+   COLOUR and TYPE: fundo gelo, tinta azul-petróleo, rosa como destaque; Space Grotesk + Inter.
+   LAYOUT: barra lateral com abas (Clientes, Rotas, Agenda, Importar) e mapa ocupando o resto. */
+:root{color-scheme:light;--bg:#eef6f9;--panel:#fff;--ink:#06222e;--mut:#5b7480;--line:#d5e3e9;--acc:#ff2e7e;--acc2:#0a5c7a;--ok:#1d8a5a;--warn:#c47a00}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--ink);color:#fff;flex-wrap:wrap}
+header h1{font:700 20px/1 'Space Grotesk',sans-serif;margin:0 auto 0 0;letter-spacing:-.01em}
+header h1 span{color:var(--acc)}
+header .hb{background:transparent;color:#fff;border:1px solid #2c5566;padding:7px 11px;border-radius:8px;cursor:pointer;font:500 13px Inter,sans-serif}
+header .hb:hover{background:#0f3646}
+main{flex:1;display:grid;grid-template-columns:420px minmax(0,1fr);min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:12px 4px;border:0;background:none;font:600 14px Inter,sans-serif;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.pane{display:none;flex:1;overflow:auto;padding:14px}
+.pane.on{display:block}
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0}
+.mapbar{position:absolute;z-index:500;top:10px;left:56px;right:64px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.mapbar>*{pointer-events:auto}
+.chipbox{background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(6,34,46,.18);padding:6px 8px;display:flex;align-items:center;gap:6px;font-size:13px}
+.chipbox select{border:1px solid var(--line);border-radius:6px;padding:4px;font:13px Inter,sans-serif;background:#fff}
+#buildBadge{display:none;background:var(--acc);color:#fff;font-weight:600}
+#buildBadge.on{display:flex}
+#pickBadge{display:none;background:var(--warn);color:#fff;font-weight:600}
+#pickBadge.on{display:flex}
+h2{font:700 17px 'Space Grotesk',sans-serif;margin:4px 0 10px}
+h3{font:600 14px Inter,sans-serif;margin:16px 0 6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.grow{flex:1}
+input,select,textarea{font:15px Inter,sans-serif;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+input[type=checkbox]{width:auto}
+label.f{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 12px;font:600 13px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--acc2)}
+.btn.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.a{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.s{padding:5px 8px;font-size:12px}
+.btn.d{color:#b3123f}
+.btn:disabled{opacity:.45;cursor:default}
+.muted{color:var(--mut);font-size:13px}
+.list{list-style:none;margin:0;padding:0}
+.cl{display:flex;gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.cl:hover{background:#f4f9fb}
+.cl .t{flex:1}
+.cl .n{font-weight:600}
+.cl .ad{font-size:12px;color:var(--mut)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px #9fb3bc}
+.tag{font-size:11px;padding:2px 6px;border-radius:10px;background:#eef3f5;color:var(--mut);white-space:nowrap}
+.tag.w{background:#fff3df;color:var(--warn)}
+.stop{display:flex;gap:6px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);background:#fff}
+.stop.drag{opacity:.4}
+.stop.over{border-top:3px solid var(--acc)}
+.num{width:26px;height:26px;border-radius:50%;color:#fff;font:700 12px Inter,sans-serif;display:grid;place-items:center;flex:none}
+.handle{cursor:grab;color:var(--mut);padding:0 4px;user-select:none}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;background:#fbfdfe}
+.rsel{display:flex;gap:8px;align-items:center;padding:8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.rsel:hover{background:#f4f9fb}
+.rsel.on{border-color:var(--acc);background:#fff5f9}
+.weeks label{display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-size:14px}
+.stat{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0}
+.stat div{font-size:12px;color:var(--mut)}
+.stat b{display:block;font:700 20px 'Space Grotesk',sans-serif;color:var(--ink)}
+table.ag{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+table.ag th{font-weight:600;color:var(--mut);padding:4px 2px;text-align:left}
+table.ag td{border:1px solid var(--line);vertical-align:top;padding:3px;height:64px;cursor:copy}
+table.ag td:hover{background:#f6fafb}
+.rc{display:block;border-radius:5px;padding:2px 4px;margin-bottom:2px;color:#fff;font-weight:600;font-size:11px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:grid;place-items:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 11px Inter,sans-serif}
+.leaflet-div-icon{background:none;border:0}
+.pop b{font-size:14px}.pop .ad{color:var(--mut);font-size:12px;margin:2px 0 6px}
+.pop .btn{margin:2px 2px 0 0}
+#modal{position:fixed;inset:0;background:rgba(6,34,46,.45);display:none;place-items:center;z-index:2000;padding:16px}
+#modal.on{display:grid}
+#modal .box{background:#fff;border-radius:14px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:3000;display:none;font-size:14px;max-width:90vw}
+#prog{height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}
+#prog i{display:block;height:100%;width:0;background:var(--acc)}
+.prev{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;font-size:12px}
+.prev table{border-collapse:collapse;width:100%}.prev td,.prev th{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;white-space:nowrap}
+#print{display:none}
+@media print{body>*:not(#print){display:none!important}#print{display:block;padding:10px;font-size:12px}#print table{width:100%;border-collapse:collapse}#print td,#print th{border:1px solid #999;padding:4px;text-align:left}body{overflow:visible;height:auto;display:block}}
+@media(max-width:820px){body{overflow:auto;height:auto}main{grid-template-columns:1fr;display:flex;flex-direction:column-reverse}#mapwrap{height:58vh}aside{border-right:0}.pane{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Planejador de <span>Rotas</span></h1>
+  <button class="hb" id="bUndo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+  <button class="hb" id="bBackup">Salvar backup</button>
+  <button class="hb" id="bRestore">Restaurar backup</button>
+  <input type="file" id="fRestore" accept=".json" hidden>
+</header>
+<main>
+<aside>
+  <nav class="tabs">
+    <button data-tab="clientes" class="on">Clientes</button>
+    <button data-tab="rotas">Rotas</button>
+    <button data-tab="agenda">Agenda</button>
+    <button data-tab="importar">Importar</button>
+  </nav>
+
+  <section class="pane on" id="p-clientes">
+    <div class="row"><input id="q" class="grow" placeholder="Buscar por nome, código, endereço, bairro, cidade"></div>
+    <div class="row">
+      <select id="cf" class="grow">
+        <option value="">Todos os clientes</option>
+        <option value="semrota">Sem rota</option>
+        <option value="semcoord">Sem coordenadas</option>
+        <option value="ativa">Na rota ativa</option>
+      </select>
+      <button class="btn" id="bNewCli">+ Novo cliente</button>
+    </div>
+    <div class="row">
+      <button class="btn a" id="bAddSel" disabled>Adicionar selecionados à rota ativa</button>
+      <button class="btn s" id="bSelAll">Marcar todos</button>
+    </div>
+    <div class="row" id="geoRow">
+      <button class="btn" id="bGeo">Localizar endereços sem coordenadas</button>
+      <span class="muted" id="geoInfo"></span>
+    </div>
+    <div id="prog" hidden><i></i></div>
+    <ul class="list" id="cliList"></ul>
+    <p class="muted" id="cliMore"></p>
+  </section>
+
+  <section class="pane" id="p-rotas">
+    <div class="row"><h2 class="grow" style="margin:0">Rotas</h2><button class="btn p" id="bNewRoute">+ Nova rota</button></div>
+    <div id="routeList"></div>
+    <div id="routeEdit"></div>
+  </section>
+
+  <section class="pane" id="p-agenda">
+    <h2>Agenda do mês</h2>
+    <p class="muted">Semanal aparece nas 4 semanas, quinzenal em 2 e mensal em 1. Clique numa rota para abrir. Clique num espaço vazio para criar uma rota naquele dia.</p>
+    <div class="stat" id="agStat"></div>
+    <div style="overflow-x:auto"><table class="ag" id="agTable"></table></div>
+    <h3>Ponto de partida (opcional)</h3>
+    <p class="muted">Usado para otimizar a ordem e no link do Google Maps. Ex.: endereço da empresa ou da sua casa.</p>
+    <div class="row"><input id="baseAddr" class="grow" placeholder="Endereço de partida"><button class="btn" id="bBase">Localizar</button></div>
+    <div class="row"><button class="btn s" id="bBasePick">Marcar no mapa</button><button class="btn s d" id="bBaseClr">Remover</button><span class="muted" id="baseInfo"></span></div>
+    <h3>Exportar</h3>
+    <div class="row"><button class="btn" id="bExpAll">Planilha de todas as rotas (CSV)</button><button class="btn" id="bExpCli">Planilha de clientes (CSV)</button></div>
+  </section>
+
+  <section class="pane" id="p-importar">
+    <h2>Importar clientes</h2>
+    <p class="muted">Cole aqui as linhas copiadas do Excel (com o cabeçalho) ou escolha um arquivo .csv, .xlsx ou .xls. Colunas reconhecidas: código, nome, endereço, número, bairro, cidade, UF, CEP, telefone, observação, latitude, longitude.</p>
+    <div class="row"><input type="file" id="fImp" accept=".csv,.txt,.xlsx,.xls"></div>
+    <textarea id="taImp" rows="7" placeholder="codigo;nome;endereco;numero;bairro;cidade;uf;cep;telefone"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" id="bParse">Ler dados</button><button class="btn s" id="bSample">Carregar exemplo</button></div>
+    <div id="impMap"></div>
+  </section>
+</aside>
+
+<div id="mapwrap">
+  <div id="map"></div>
+  <div class="mapbar">
+    <div class="chipbox">Semana
+      <select id="fWeek"><option value="0">Todas</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+      Dia <select id="fDay"><option value="">Todos</option></select>
+    </div>
+    <div class="chipbox">Alfinetes
+      <select id="fPins"><option value="all">Todos</option><option value="filtro">Só das rotas filtradas</option><option value="semrota">Só sem rota</option></select>
+    </div>
+    <div class="chipbox" id="buildBadge">Montando: clique nos alfinetes &nbsp;<button class="btn s" id="bStopBuild">Parar</button></div>
+    <div class="chipbox" id="pickBadge"><span id="pickTxt">Clique no mapa para posicionar</span>&nbsp;<button class="btn s" id="bPickCancel">Cancelar</button></div>
+  </div>
+</div>
+</main>
+
+<div id="modal"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<div id="print"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+if(!window.L){document.body.innerHTML='<div style="padding:40px;font:16px Inter,sans-serif;max-width:560px">Não foi possível carregar o mapa. Verifique sua conexão com a internet e abra o arquivo de novo (no Chrome, Edge ou Firefox). Seus dados salvos continuam guardados neste navegador.</div>';throw new Error('Leaflet indisponível')}
+{
+const KEY='planejador_rotas_v1';
+const DAYS=[['seg','Segunda'],['ter','Terça'],['qua','Quarta'],['qui','Quinta'],['sex','Sexta'],['sab','Sábado']];
+const DAYN=Object.fromEntries(DAYS);
+const FREQ={semanal:'Semanal',quinzenal:'Quinzenal',mensal:'Mensal'};
+const FREQW={semanal:[1,2,3,4],quinzenal:[1,3],mensal:[1]};
+const COLORS=['#e6194b','#2a9d3a','#4363d8','#f58231','#911eb4','#0f9fa8','#d6249f','#8a6d00','#1a7f6e','#9a6324','#800000','#2f4f4f','#c99a00','#000075'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const num=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).trim().replace(',','.'));return isFinite(n)?n:null};
+
+let S={clients:[],routes:[],base:null,active:null};
+let undo=[];let build=false;let pick=null;let sel=new Set();
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
+
+function save(snap=true){
+  if(snap){undo.push(lastJSON);if(undo.length>40)undo.shift()}
+  lastJSON=JSON.stringify(S);
+  try{localStorage.setItem(KEY,lastJSON)}catch(e){toast('Não foi possível salvar no navegador. Use "Salvar backup".')}
+}
+let lastJSON=JSON.stringify(S);
+function doUndo(){if(!undo.length)return toast('Nada para desfazer');S=JSON.parse(undo.pop());save(false);renderAll();toast('Desfeito')}
+function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',3200)}
+
+const cli=id=>S.clients.find(c=>c.id===id);
+const route=id=>S.routes.find(r=>r.id===id);
+const act=()=>route(S.active);
+const hasXY=c=>c&&c.lat!=null&&c.lng!=null;
+const fullAddr=c=>[c.endereco&&(c.endereco+(c.numero?', '+c.numero:'')),c.bairro,c.cidade&&(c.cidade+(c.uf?' - '+c.uf:'')),c.cep].filter(Boolean).join(', ');
+const routesOf=id=>S.routes.filter(r=>r.paradas.includes(id));
+const fWeek=()=>+$('#fWeek').value, fDay=()=>$('#fDay').value;
+const routeVisible=r=>(!fWeek()||r.semanas.includes(fWeek()))&&(!fDay()||r.dia===fDay());
+const when=r=>`${FREQ[r.freq]} · sem. ${r.semanas.join(', ')||'-'} · ${DAYN[r.dia]||'sem dia'}`;
+
+/* ---------- mapa ---------- */
+const map=L.map('map',{zoomControl:true}).setView([-15.8,-47.9],4);
+const layers={
+  'Ruas (Carto)':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'© OpenStreetMap, © CARTO'}),
+  'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),
+  'Satélite (Esri)':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'})
+};
+layers['Ruas (Carto)'].addTo(map);L.control.layers(layers).addTo(map);
+const pinLayer=L.layerGroup().addTo(map), lineLayer=L.layerGroup().addTo(map);
+let markers={};let baseMarker=null;let fitted=false;
+
+function pinIcon(color,label,big,hollow){
+  const s=big?30:20;
+  return L.divIcon({className:'',iconSize:[s,s],iconAnchor:[s/2,s],popupAnchor:[0,-s],
+    html:`<div class="pin" style="width:${s}px;height:${s}px;background:${hollow?'#fff':color};${hollow?'border-color:'+color+';border-width:3px':''}"><span>${label??''}</span></div>`});
+}
+function renderMap(){
+  pinLayer.clearLayers();lineLayer.clearLayers();markers={};
+  const a=act(),mode=$('#fPins').value;
+  const vis=S.routes.filter(routeVisible);
+  const visIds=new Set(vis.flatMap(r=>r.paradas));
+  for(const c of S.clients){
+    if(!hasXY(c))continue;
+    const rs=routesOf(c.id);
+    const inA=a&&a.paradas.includes(c.id);
+    if(!inA){
+      if(mode==='filtro'&&!visIds.has(c.id))continue;
+      if(mode==='semrota'&&rs.length)continue;
+    }
+    let icon;
+    if(inA)icon=pinIcon(a.cor,a.paradas.indexOf(c.id)+1,true);
+    else{const r=rs.find(routeVisible)||rs[0];icon=r?pinIcon(r.cor,'',false,!routeVisible(r)):pinIcon('#7f8f98','',false,true)}
+    const m=L.marker([c.lat,c.lng],{icon,title:c.nome,draggable:false,zIndexOffset:inA?1000:0}).addTo(pinLayer);
+    m.on('click',()=>pinClick(c.id));
+    m.on('dragend',e=>{const p=e.target.getLatLng();c.lat=+p.lat.toFixed(6);c.lng=+p.lng.toFixed(6);c.geo='manual';e.target.dragging.disable();save();renderAll();toast('Posição de '+c.nome+' atualizada')});
+    markers[c.id]=m;
+  }
+  for(const r of S.routes){
+    const isA=a&&r.id===a.id;
+    if(!isA&&!routeVisible(r))continue;
+    const pts=r.paradas.map(cli).filter(hasXY).map(c=>[c.lat,c.lng]);
+    if(S.base&&isA&&pts.length)pts.unshift([S.base.lat,S.base.lng]);
+    if(pts.length>1)L.polyline(pts,{color:r.cor,weight:isA?5:3,opacity:isA?.9:.55,dashArray:isA?null:'6 6'}).addTo(lineLayer);
+  }
+  if(baseMarker){baseMarker.remove();baseMarker=null}
+  if(S.base)baseMarker=L.marker([S.base.lat,S.base.lng],{icon:L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,13],html:'<div style="width:26px;height:26px;background:#06222e;color:#fff;border-radius:6px;display:grid;place-items:center;font:700 13px Inter;border:2px solid #fff;box-shadow:0 1px 4px #0007">P</div>'}),title:'Ponto de partida'}).addTo(map);
+  if(!fitted){fitAll();}
+}
+function fitAll(){const pts=S.clients.filter(hasXY).map(c=>[c.lat,c.lng]);if(pts.length){map.fitBounds(pts,{padding:[40,40],maxZoom:15});fitted=true}}
+function pinClick(id){
+  const c=cli(id),a=act();
+  if(build&&a){toggleStop(id);return}
+  const rs=routesOf(id);
+  const inA=a&&a.paradas.includes(id);
+  const html=`<div class="pop"><b>${esc(c.nome)}</b>${c.codigo?` <span class="tag">${esc(c.codigo)}</span>`:''}
+   <div class="ad">${esc(fullAddr(c))}</div>
+   ${rs.length?`<div class="ad">Rotas: ${rs.map(r=>esc(r.nome)).join(', ')}</div>`:'<div class="ad">Sem rota</div>'}
+   ${a?`<button class="btn s ${inA?'d':'a'}" data-pa="tog" data-id="${c.id}">${inA?'Tirar de':'Adicionar a'} "${esc(a.nome)}"</button>`:''}
+   <button class="btn s" data-pa="edit" data-id="${c.id}">Editar</button>
+   <button class="btn s" data-pa="drag" data-id="${c.id}">Mover alfinete</button></div>`;
+  L.popup().setLatLng([c.lat,c.lng]).setContent(html).openOn(map);
+}
+$('#map').addEventListener('click',e=>{
+  const b=e.target.closest('[data-pa]');if(!b)return;
+  const id=b.dataset.id;map.closePopup();
+  if(b.dataset.pa==='tog')toggleStop(id);
+  if(b.dataset.pa==='edit')editClient(id);
+  if(b.dataset.pa==='drag'){markers[id].dragging.enable();toast('Arraste o alfinete até o local correto')}
+});
+map.on('click',e=>{
+  if(!pick)return;
+  const {lat,lng}=e.latlng;const p=pick;setPick(null);
+  if(p.type==='client'){const c=cli(p.id);c.lat=+lat.toFixed(6);c.lng=+lng.toFixed(6);c.geo='manual';save();renderAll();toast('Coordenadas de '+c.nome+' definidas')}
+  if(p.type==='base'){S.base={endereco:S.base?.endereco||'Marcado no mapa',lat,lng};save();renderAll()}
+});
+function setPick(p,txt){pick=p;$('#pickBadge').classList.toggle('on',!!p);if(txt)$('#pickTxt').textContent=txt;$('#map').style.cursor=p?'crosshair':''}
+$('#bPickCancel').onclick=()=>setPick(null);
+function setBuild(on){build=on&&!!act();$('#buildBadge').classList.toggle('on',build);renderRoutes()}
+$('#bStopBuild').onclick=()=>setBuild(false);
+DAYS.forEach(([k,v])=>$('#fDay').insertAdjacentHTML('beforeend',`<option value="${k}">${v}</option>`));
+['#fWeek','#fDay','#fPins'].forEach(s=>$(s).onchange=()=>{renderMap();renderRoutes()});
+
+/* ---------- clientes ---------- */
+function filteredClients(){
+  const q=$('#q').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const f=$('#cf').value,a=act();
+  return S.clients.filter(c=>{
+    if(f==='semrota'&&routesOf(c.id).length)return false;
+    if(f==='semcoord'&&hasXY(c))return false;
+    if(f==='ativa'&&!(a&&a.paradas.includes(c.id)))return false;
+    if(!q)return true;
+    return [c.nome,c.codigo,fullAddr(c),c.telefone].join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q);
+  });
+}
+function renderClients(){
+  const list=filteredClients(),a=act(),max=300;
+  $('#cliList').innerHTML=list.slice(0,max).map(c=>{
+    const rs=routesOf(c.id),inA=a&&a.paradas.includes(c.id);
+    const col=rs[0]?.cor;
+    return `<li class="cl" data-id="${c.id}">
+      <input type="checkbox" data-sel="${c.id}" ${sel.has(c.id)?'checked':''} aria-label="Selecionar">
+      <span class="dot" style="background:${col||'#fff'}"></span>
+      <div class="t"><div class="n">${esc(c.nome)} ${c.codigo?`<span class="tag">${esc(c.codigo)}</span>`:''}</div>
+      <div class="ad">${esc(fullAddr(c))}</div>
+      <div>${hasXY(c)?'':'<span class="tag w">sem coordenadas</span> '}${rs.map(r=>`<span class="tag" style="color:${r.cor}">${esc(r.nome)}</span>`).join(' ')}</div></div>
+      ${a?`<button class="btn s ${inA?'d':''}" data-add="${c.id}" title="${inA?'Tirar da':'Adicionar à'} rota ativa">${inA?'✓ na rota':'+ rota'}</button>`:''}
+      <button class="btn s" data-ed="${c.id}" title="Editar">✎</button></li>`}).join('')||'<p class="muted">Nenhum cliente. Vá na aba Importar ou clique em "+ Novo cliente".</p>';
+  $('#cliMore').textContent=list.length>max?`Mostrando ${max} de ${list.length}. Use a busca para refinar.`:`${list.length} de ${S.clients.length} clientes`;
+  const pend=S.clients.filter(c=>!hasXY(c)).length;
+  $('#geoInfo').textContent=pend?`${pend} sem coordenadas`:'Todos localizados';
+  $('#bGeo').disabled=!pend&&!geoRunning;
+  $('#bAddSel').disabled=!(a&&sel.size);
+  $('#bAddSel').textContent=a?`Adicionar ${sel.size||''} selecionados a "${a.nome}"`:'Crie ou abra uma rota para adicionar';
+}
+$('#q').oninput=renderClients;$('#cf').onchange=renderClients;
+$('#cliList').addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderClients();return}
+  if(t.dataset.add){toggleStop(t.dataset.add);return}
+  if(t.dataset.ed){editClient(t.dataset.ed);return}
+  const li=t.closest('.cl');if(!li)return;
+  const c=cli(li.dataset.id);
+  if(hasXY(c)){map.setView([c.lat,c.lng],Math.max(map.getZoom(),15));setTimeout(()=>pinClick(c.id),250)}
+  else{setPick({type:'client',id:c.id},'Clique no mapa para posicionar '+c.nome)}
+});
+$('#bSelAll').onclick=()=>{const l=filteredClients();const all=l.every(c=>sel.has(c.id));l.forEach(c=>all?sel.delete(c.id):sel.add(c.id));renderClients()};
+$('#bAddSel').onclick=()=>{const a=act();if(!a)return;let n=0;for(const id of sel)if(!a.paradas.includes(id)){a.paradas.push(id);n++}sel.clear();save();renderAll();toast(n+' clientes adicionados a '+a.nome)};
+$('#bNewCli').onclick=()=>editClient(null);
+
+function editClient(id){
+  const c=id?cli(id):{id:uid(),nome:'',codigo:'',endereco:'',numero:'',bairro:'',cidade:'',uf:'',cep:'',telefone:'',obs:'',lat:null,lng:null};
+  const F=[['nome','Nome *'],['codigo','Código'],['endereco','Endereço (rua)'],['numero','Número'],['bairro','Bairro'],['cidade','Cidade'],['uf','UF'],['cep','CEP'],['telefone','Telefone'],['obs','Observação'],['lat','Latitude'],['lng','Longitude']];
+  const rs=id?routesOf(id):[];
+  openModal(`<h2>${id?'Editar cliente':'Novo cliente'}</h2><form id="cform"><div class="g2">${F.map(([k,l])=>`<div><label class="f" for="c_${k}">${l}</label><input id="c_${k}" name="${k}" value="${esc(c[k]??'')}"></div>`).join('')}</div>
+   ${rs.length?`<p class="muted">Está nas rotas: ${rs.map(r=>esc(r.nome)).join(', ')}</p>`:''}
+   <div class="row" style="margin-top:14px"><button class="btn p" type="submit">Salvar</button>
+   <button class="btn" type="button" id="cGeo">Localizar pelo endereço</button>
+   <button class="btn" type="button" id="cPick">Marcar no mapa</button>
+   <button class="btn" type="button" id="cCancel">Cancelar</button>
+   ${id?'<button class="btn d" type="button" id="cDel">Excluir</button>':''}</div><p class="muted" id="cMsg"></p></form>`);
+  const read=()=>{const o={};F.forEach(([k])=>o[k]=$('#c_'+k).value.trim());o.lat=num(o.lat);o.lng=num(o.lng);return o};
+  const commit=()=>{const o=read();if(!o.nome){$('#cMsg').textContent='Informe o nome.';return false}
+    if((o.lat!==c.lat||o.lng!==c.lng)&&o.lat!=null)o.geo='manual';
+    Object.assign(c,o);if(!id)S.clients.push(c);save();renderAll();return true};
+  $('#cform').onsubmit=e=>{e.preventDefault();if(commit())closeModal()};
+  $('#cCancel').onclick=closeModal;
+  $('#cPick').onclick=()=>{if(commit()){closeModal();setPick({type:'client',id:c.id},'Clique no mapa para posicionar '+c.nome)}};
+  $('#cGeo').onclick=async()=>{const o=read();$('#cMsg').textContent='Procurando...';const r=await geocode(o);
+    if(r){$('#c_lat').value=r.lat;$('#c_lng').value=r.lng;$('#cMsg').textContent='Encontrado: '+r.label}else $('#cMsg').textContent='Não encontrado. Confira o endereço ou use "Marcar no mapa".'};
+  if(id)$('#cDel').onclick=()=>{if(!confirm('Excluir '+c.nome+'? Ele sai de todas as rotas.'))return;S.clients=S.clients.filter(x=>x.id!==id);S.routes.forEach(r=>r.paradas=r.paradas.filter(x=>x!==id));save();closeModal();renderAll()};
+}
+function openModal(h){$('#mbox').innerHTML=h;$('#modal').classList.add('on')}
+function closeModal(){$('#modal').classList.remove('on')}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+
+/* ---------- geocodificação (Nominatim / OpenStreetMap) ---------- */
+let geoRunning=false,geoStop=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function nomi(params){
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&'+new URLSearchParams(params);
+  const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
+  return j[0]?{lat:+(+j[0].lat).toFixed(6),lng:+(+j[0].lon).toFixed(6),label:j[0].display_name}:null;
+}
+async function geocode(c){
+  const street=[c.numero,c.endereco].filter(Boolean).join(' ');
+  const tries=[];
+  if(c.endereco&&c.cidade)tries.push({street,city:c.cidade,state:c.uf||'',country:'Brasil'});
+  if(c.endereco)tries.push({q:fullAddr(c)+', Brasil'});
+  if(c.cep)tries.push({postalcode:c.cep.replace(/\D/g,'').replace(/(\d{5})(\d{3})/,'$1-$2'),country:'Brasil'});
+  if(c.endereco&&c.cidade)tries.push({q:[c.endereco,c.bairro,c.cidade,c.uf].filter(Boolean).join(', ')});
+  for(const t of tries){
+    for(const k in t)if(!t[k])delete t[k];
+    try{const r=await nomi(t);if(r)return r}catch(e){console.warn(e)}
+    await sleep(1100);
+  }
+  return null;
+}
+$('#bGeo').onclick=async()=>{
+  if(geoRunning){geoStop=true;return}
+  const pend=S.clients.filter(c=>!hasXY(c)&&c.geo!=='falhou');
+  const pend2=pend.length?pend:S.clients.filter(c=>!hasXY(c));
+  if(!pend2.length)return;
+  geoRunning=true;geoStop=false;$('#bGeo').textContent='Parar';$('#prog').hidden=false;
+  let ok=0,fail=0;
+  for(let i=0;i<pend2.length&&!geoStop;i++){
+    const c=pend2[i];$('#geoInfo').textContent=`${i+1}/${pend2.length}: ${c.nome}`;
+    const r=await geocode(c);
+    if(r){c.lat=r.lat;c.lng=r.lng;c.geo='auto';ok++}else{c.geo='falhou';fail++}
+    $('#prog i').style.width=((i+1)/pend2.length*100)+'%';
+    save(false);if(i%5===0)renderMap();
+    await sleep(1100);
+  }
+  geoRunning=false;$('#bGeo').textContent='Localizar endereços sem coordenadas';$('#prog').hidden=true;
+  undo=[];fitted=false;renderAll();
+  toast(`${ok} localizados, ${fail} não encontrados${fail?'. Filtre "Sem coordenadas" e marque no mapa.':''}`);
+};
+
+/* ---------- rotas ---------- */
+function newRoute(sem,dia){
+  const r={id:uid(),nome:'Rota '+(S.routes.length+1),freq:sem?'mensal':'semanal',semanas:sem?[sem]:[1,2,3,4],dia:dia||'seg',cor:COLORS[S.routes.length%COLORS.length],paradas:[],retorno:false,obs:''};
+  S.routes.push(r);S.active=r.id;save();setTab('rotas');setBuild(true);renderAll();
+}
+$('#bNewRoute').onclick=()=>newRoute();
+function toggleStop(id){
+  const a=act();if(!a)return toast('Abra ou crie uma rota primeiro (aba Rotas)');
+  const c=cli(id);const i=a.paradas.indexOf(id);
+  if(i>=0){a.paradas.splice(i,1);toast(c.nome+' saiu de '+a.nome)}else{a.paradas.push(id);toast(c.nome+' → parada '+a.paradas.length+' de '+a.nome)}
+  save();renderAll();
+}
+const hav=(a,b)=>{const R=6371,t=Math.PI/180,dl=(b[0]-a[0])*t,dg=(b[1]-a[1])*t;const x=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function routeKm(r){const p=r.paradas.map(cli).filter(hasXY).map(c=>[c.lat,c.lng]);if(S.base&&p.length)p.unshift([S.base.lat,S.base.lng]);if(S.base&&r.retorno&&p.length>1)p.push([S.base.lat,S.base.lng]);let d=0;for(let i=1;i<p.length;i++)d+=hav(p[i-1],p[i]);return d}
+function optimize(r){
+  const ids=r.paradas.filter(id=>hasXY(cli(id))),rest=r.paradas.filter(id=>!hasXY(cli(id)));
+  if(ids.length<3&&!S.base)return toast('Poucas paradas para otimizar');
+  const P=id=>{const c=cli(id);return[c.lat,c.lng]};
+  const start=S.base?[S.base.lat,S.base.lng]:P(ids[0]);
+  let left=S.base?ids.slice():ids.slice(1),ord=S.base?[]:[ids[0]],cur=start;
+  while(left.length){let bi=0,bd=1e9;left.forEach((id,i)=>{const d=hav(cur,P(id));if(d<bd){bd=d;bi=i}});cur=P(left[bi]);ord.push(left.splice(bi,1)[0])}
+  const pts=()=>[start,...(S.base?ord:ord.slice(1)).map(P)];
+  const len=a=>{let d=0;for(let i=1;i<a.length;i++)d+=hav(a[i-1],a[i]);if(S.base&&r.retorno)d+=hav(a[a.length-1],start);return d};
+  let arr=S.base?ord:ord.slice(1),best=len([start,...arr.map(P)]),imp=true,guard=0;
+  while(imp&&guard++<200){imp=false;for(let i=0;i<arr.length-1;i++)for(let k=i+1;k<arr.length;k++){const n=arr.slice(0,i).concat(arr.slice(i,k+1).reverse(),arr.slice(k+1));const l=len([start,...n.map(P)]);if(l<best-1e-9){arr=n;best=l;imp=true}}}
+  const before=routeKm(r);
+  r.paradas=(S.base?arr:[ord[0],...arr]).concat(rest);save();renderAll();
+  toast(`Ordem otimizada: ${before.toFixed(1)} km → ${routeKm(r).toFixed(1)} km (linha reta)`);
+}
+function renderRoutes(){
+  const a=act();
+  $('#routeList').innerHTML=S.routes.length?S.routes.map(r=>`<div class="rsel ${a&&r.id===a.id?'on':''}" data-r="${r.id}" style="${routeVisible(r)?'':'opacity:.5'}">
+    <span class="dot" style="background:${r.cor}"></span><div class="grow"><b>${esc(r.nome)}</b><div class="muted">${when(r)} · ${r.paradas.length} paradas</div></div></div>`).join('')
+    :'<p class="muted">Nenhuma rota ainda. Clique em "+ Nova rota", depois clique nos alfinetes do mapa ou use "+ rota" na lista de clientes.</p>';
+  if(!a){$('#routeEdit').innerHTML='';return}
+  const km=routeKm(a);
+  const gm=gmapsLinks(a);
+  $('#routeEdit').innerHTML=`<div class="card" style="margin-top:12px">
+   <label class="f" for="rNome">Nome da rota</label><input id="rNome" value="${esc(a.nome)}">
+   <div class="g2"><div><label class="f" for="rFreq">Frequência</label><select id="rFreq">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}" ${a.freq===k?'selected':''}>${v}</option>`).join('')}</select></div>
+   <div><label class="f" for="rDia">Dia da semana</label><select id="rDia">${DAYS.map(([k,v])=>`<option value="${k}" ${a.dia===k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+   <label class="f">Semanas do mês</label><div class="weeks">${[1,2,3,4].map(w=>`<label><input type="checkbox" data-w="${w}" ${a.semanas.includes(w)?'checked':''}> Semana ${w}</label>`).join('')}</div>
+   <div class="g2"><div><label class="f" for="rCor">Cor</label><input type="color" id="rCor" value="${a.cor}" style="height:40px;padding:2px"></div>
+   <div><label class="f">&nbsp;</label><label style="font-size:14px"><input type="checkbox" id="rRet" ${a.retorno?'checked':''}> Voltar ao ponto de partida</label></div></div>
+   <div class="stat"><div><b>${a.paradas.length}</b>paradas</div><div><b>${km.toFixed(1)} km</b>em linha reta</div><div><b>~${(km*1.3).toFixed(0)} km</b>estimado por ruas</div></div>
+   <div class="row">
+     <button class="btn ${build?'a':''}" id="rBuild">${build?'Parar de montar pelo mapa':'Montar pelo mapa'}</button>
+     <button class="btn" id="rOpt">Otimizar ordem</button>
+     <button class="btn" id="rFit">Ver no mapa</button>
+   </div>
+   <div class="row">
+     <button class="btn s" id="rCsv">Exportar CSV</button>
+     <button class="btn s" id="rPrint">Imprimir</button>
+     <button class="btn s" id="rCopy">Copiar lista</button>
+     <button class="btn s" id="rDup">Duplicar</button>
+     <button class="btn s d" id="rDel">Excluir rota</button>
+   </div>
+   ${gm.length?`<div class="row">${gm.map((u,i)=>`<a class="btn s" href="${esc(u)}" target="_blank" rel="noopener">Abrir no Google Maps${gm.length>1?' (parte '+(i+1)+')':''}</a>`).join('')}</div>`:''}
+   <h3>Ordem das visitas <span class="muted">(arraste ou use as setas)</span></h3>
+   <ul class="list" id="stops">${a.paradas.map((id,i)=>{const c=cli(id);if(!c)return'';return `<li class="stop" draggable="true" data-i="${i}">
+     <span class="handle">⋮⋮</span><span class="num" style="background:${a.cor}">${i+1}</span>
+     <div class="grow"><b>${esc(c.nome)}</b><div class="muted">${esc(fullAddr(c))}${hasXY(c)?'':' · <span class="tag w">sem coordenadas</span>'}</div></div>
+     <button class="btn s" data-mv="-1" data-i="${i}" title="Subir">↑</button><button class="btn s" data-mv="1" data-i="${i}" title="Descer">↓</button><button class="btn s d" data-rm="${i}" title="Remover">✕</button></li>`}).join('')||'<p class="muted">Sem paradas. Clique em "Montar pelo mapa" e clique nos alfinetes, ou adicione pela aba Clientes.</p>'}</ul></div>`;
+  const upd=(f)=>{f();save();renderAll()};
+  $('#rNome').onchange=e=>upd(()=>a.nome=e.target.value.trim()||a.nome);
+  $('#rFreq').onchange=e=>upd(()=>{a.freq=e.target.value;const s=a.semanas[0]||1;a.semanas=a.freq==='semanal'?[1,2,3,4]:a.freq==='quinzenal'?(s%2?[1,3]:[2,4]):[s]});
+  $('#rDia').onchange=e=>upd(()=>a.dia=e.target.value);
+  $('#rCor').onchange=e=>upd(()=>a.cor=e.target.value);
+  $('#rRet').onchange=e=>upd(()=>a.retorno=e.target.checked);
+  document.querySelectorAll('[data-w]').forEach(cb=>cb.onchange=()=>upd(()=>{a.semanas=[...document.querySelectorAll('[data-w]:checked')].map(x=>+x.dataset.w)}));
+  $('#rBuild').onclick=()=>setBuild(!build);
+  $('#rOpt').onclick=()=>optimize(a);
+  $('#rFit').onclick=()=>{const p=a.paradas.map(cli).filter(hasXY).map(c=>[c.lat,c.lng]);if(p.length)map.fitBounds(p,{padding:[50,50],maxZoom:16})};
+  $('#rCsv').onclick=()=>download(`${a.nome}.csv`,csv(routeRows([a])));
+  $('#rPrint').onclick=()=>printRoute(a);
+  $('#rCopy').onclick=()=>{const t=a.paradas.map((id,i)=>{const c=cli(id);return `${i+1}. ${c.nome} - ${fullAddr(c)}`}).join('\n');navigator.clipboard.writeText(`${a.nome} (${when(a)})\n${t}`).then(()=>toast('Lista copiada'),()=>toast('Não foi possível copiar'))};
+  $('#rDup').onclick=()=>{const n=JSON.parse(JSON.stringify(a));n.id=uid();n.nome=a.nome+' (cópia)';S.routes.push(n);S.active=n.id;save();renderAll()};
+  $('#rDel').onclick=()=>{if(!confirm('Excluir a rota '+a.nome+'? Os clientes continuam cadastrados.'))return;S.routes=S.routes.filter(r=>r.id!==a.id);S.active=null;setBuild(false);save();renderAll()};
+  const ul=$('#stops');let from=null;
+  ul.addEventListener('click',e=>{const t=e.target;
+    if(t.dataset.rm!=null)upd(()=>a.paradas.splice(+t.dataset.rm,1));
+    if(t.dataset.mv){const i=+t.dataset.i,j=i+ +t.dataset.mv;if(j<0||j>=a.paradas.length)return;upd(()=>{[a.paradas[i],a.paradas[j]]=[a.paradas[j],a.paradas[i]]})}});
+  ul.addEventListener('dragstart',e=>{const li=e.target.closest('.stop');if(!li)return;from=+li.dataset.i;li.classList.add('drag');e.dataTransfer.effectAllowed='move'});
+  ul.addEventListener('dragover',e=>{e.preventDefault();ul.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));e.target.closest('.stop')?.classList.add('over')});
+  ul.addEventListener('drop',e=>{e.preventDefault();const li=e.target.closest('.stop');if(!li||from==null)return;const to=+li.dataset.i;if(to!==from)upd(()=>{const [x]=a.paradas.splice(from,1);a.paradas.splice(to,0,x)});from=null});
+  ul.addEventListener('dragend',()=>{from=null;ul.querySelectorAll('.drag,.over').forEach(x=>x.classList.remove('drag','over'))});
+}
+$('#routeList').addEventListener('click',e=>{const d=e.target.closest('[data-r]');if(!d)return;S.active=S.active===d.dataset.r?null:d.dataset.r;if(!S.active)setBuild(false);save(false);renderAll();
+  const a=act();if(a){const p=a.paradas.map(cli).filter(hasXY).map(c=>[c.lat,c.lng]);if(p.length)map.fitBounds(p,{padding:[50,50],maxZoom:16})}});
+function gmapsLinks(r){
+  const pts=r.paradas.map(cli).filter(hasXY).map(c=>`${c.lat},${c.lng}`);
+  if(S.base)pts.unshift(`${S.base.lat},${S.base.lng}`);
+  if(S.base&&r.retorno&&pts.length>1)pts.push(`${S.base.lat},${S.base.lng}`);
+  if(pts.length<2)return[];
+  const out=[];for(let i=0;i<pts.length-1;i+=9)out.push('https://www.google.com/maps/dir/'+pts.slice(i,i+10).join('/'));
+  return out;
+}
+
+/* ---------- agenda ---------- */
+function renderAgenda(){
+  $('#agTable').innerHTML=`<tr><th style="width:56px"></th>${DAYS.map(([k,v])=>`<th>${v.slice(0,3)}</th>`).join('')}</tr>`+
+   [1,2,3,4].map(w=>`<tr><th>Sem. ${w}</th>${DAYS.map(([k])=>`<td data-w="${w}" data-d="${k}">${S.routes.filter(r=>r.semanas.includes(w)&&r.dia===k).map(r=>`<span class="rc" data-r="${r.id}" style="background:${r.cor}" title="${esc(r.nome)} · ${r.paradas.length} paradas">${esc(r.nome)} (${r.paradas.length})</span>`).join('')}</td>`).join('')}</tr>`).join('');
+  const sem=S.clients.filter(c=>!routesOf(c.id).length).length;
+  const visitas=S.routes.reduce((s,r)=>s+r.paradas.length*r.semanas.length,0);
+  $('#agStat').innerHTML=`<div><b>${S.clients.length}</b>clientes</div><div><b>${S.routes.length}</b>rotas</div><div><b>${visitas}</b>visitas no mês</div><div><b style="color:${sem?'var(--acc)':'inherit'}">${sem}</b>sem rota</div>`;
+  $('#baseInfo').textContent=S.base?`Partida: ${S.base.endereco} (${S.base.lat.toFixed(5)}, ${S.base.lng.toFixed(5)})`:'Sem ponto de partida';
+  if(S.base&&document.activeElement!==$('#baseAddr'))$('#baseAddr').value=S.base.endereco||'';
+}
+$('#agTable').addEventListener('click',e=>{
+  const rc=e.target.closest('[data-r]');
+  if(rc){S.active=rc.dataset.r;save(false);setTab('rotas');renderAll();return}
+  const td=e.target.closest('td');if(td)newRoute(+td.dataset.w,td.dataset.d);
+});
+$('#bBase').onclick=async()=>{const q=$('#baseAddr').value.trim();if(!q)return;toast('Procurando...');try{const r=await nomi({q});if(!r)return toast('Endereço não encontrado');S.base={endereco:q,lat:r.lat,lng:r.lng};save();renderAll();map.setView([r.lat,r.lng],14)}catch(e){toast('Falha na busca: '+e.message)}};
+$('#bBasePick').onclick=()=>setPick({type:'base'},'Clique no mapa no ponto de partida');
+$('#bBaseClr').onclick=()=>{S.base=null;save();renderAll()};
+
+/* ---------- exportação ---------- */
+function csv(rows){return '﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
+function routeRows(rs){const out=[['Rota','Frequência','Semanas','Dia','Ordem','Código','Cliente','Endereço','Telefone','Latitude','Longitude']];
+  rs.forEach(r=>r.paradas.forEach((id,i)=>{const c=cli(id);if(c)out.push([r.nome,FREQ[r.freq],r.semanas.join(' e '),DAYN[r.dia],i+1,c.codigo,c.nome,fullAddr(c),c.telefone,String(c.lat??'').replace('.',','),String(c.lng??'').replace('.',',')])}));return out}
+function download(name,text,type='text/csv;charset=utf-8'){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name.replace(/[\\/:*?"<>|]/g,'_');document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+$('#bExpAll').onclick=()=>{const rs=[...S.routes].sort((a,b)=>DAYS.findIndex(d=>d[0]===a.dia)-DAYS.findIndex(d=>d[0]===b.dia));download('todas-as-rotas.csv',csv(routeRows(rs)))};
+$('#bExpCli').onclick=()=>download('clientes.csv',csv([['codigo','nome','endereco','numero','bairro','cidade','uf','cep','telefone','obs','latitude','longitude','rotas'],...S.clients.map(c=>[c.codigo,c.nome,c.endereco,c.numero,c.bairro,c.cidade,c.uf,c.cep,c.telefone,c.obs,String(c.lat??'').replace('.',','),String(c.lng??'').replace('.',','),routesOf(c.id).map(r=>r.nome).join(', ')])]));
+function printRoute(r){
+  $('#print').innerHTML=`<h2>${esc(r.nome)}</h2><p>${esc(when(r))} · ${r.paradas.length} paradas · ~${(routeKm(r)*1.3).toFixed(0)} km</p>
+   <table><tr><th>#</th><th>Cliente</th><th>Endereço</th><th>Telefone</th><th>Obs.</th><th>Visitado</th></tr>
+   ${r.paradas.map((id,i)=>{const c=cli(id);return `<tr><td>${i+1}</td><td>${esc(c.nome)}</td><td>${esc(fullAddr(c))}</td><td>${esc(c.telefone)}</td><td>${esc(c.obs)}</td><td></td></tr>`}).join('')}</table>`;
+  window.print();
+}
+$('#bBackup').onclick=()=>{const d=new Date();download(`backup-rotas-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`,JSON.stringify(S,null,1),'application/json')};
+$('#bRestore').onclick=()=>$('#fRestore').click();
+$('#fRestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.clients)||!Array.isArray(d.routes))throw 0;if(!confirm(`Substituir os dados atuais por este backup (${d.clients.length} clientes, ${d.routes.length} rotas)?`))return;S=Object.assign({clients:[],routes:[],base:null,active:null},d);save();fitted=false;renderAll();toast('Backup restaurado')}catch(_){toast('Arquivo de backup inválido')}e.target.value=''};
+$('#bUndo').onclick=doUndo;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();doUndo()}if(e.key==='Escape'){closeModal();setPick(null);if(build)setBuild(false)}});
+
+/* ---------- importação ---------- */
+const ALIAS={codigo:['codigo','cod','id','codcliente','codigocliente','clienteid'],nome:['nome','cliente','razaosocial','nomefantasia','fantasia','nomecliente','empresa'],
+ endereco:['endereco','logradouro','rua','address','enderecocompleto'],numero:['numero','n','no','num','nro'],bairro:['bairro'],cidade:['cidade','municipio'],uf:['uf','estado'],
+ cep:['cep'],telefone:['telefone','fone','celular','whatsapp','tel','contato'],obs:['obs','observacao','observacoes'],lat:['lat','latitude'],lng:['lng','lon','long','longitude']};
+const normH=h=>String(h??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+function parseText(t){
+  t=t.replace(/^﻿/,'');const first=t.split(/\r?\n/)[0]||'';
+  const d=['\t',';',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch==='"')q=true;else if(ch===d){row.push(f);f=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=ch}
+  if(f||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>String(x).trim()));
+}
+let impRows=null;
+function showMapping(rows){
+  if(rows.length<2)return $('#impMap').innerHTML='<p class="muted">Não encontrei linhas. Inclua a linha de cabeçalho e pelo menos um cliente.</p>';
+  impRows=rows;const H=rows[0];
+  const guess=k=>H.findIndex(h=>ALIAS[k].includes(normH(h)));
+  const labels={codigo:'Código',nome:'Nome *',endereco:'Endereço',numero:'Número',bairro:'Bairro',cidade:'Cidade',uf:'UF',cep:'CEP',telefone:'Telefone',obs:'Observação',lat:'Latitude',lng:'Longitude'};
+  $('#impMap').innerHTML=`<h3>${rows.length-1} linhas encontradas. Confira as colunas:</h3><div class="g2">${Object.keys(ALIAS).map(k=>{const g=guess(k);return `<div><label class="f" for="m_${k}">${labels[k]}</label><select id="m_${k}"><option value="-1">(não usar)</option>${H.map((h,i)=>`<option value="${i}" ${i===g?'selected':''}>${esc(h||'Coluna '+(i+1))}</option>`).join('')}</select></div>`}).join('')}</div>
+   <h3>Prévia</h3><div class="prev"><table><tr>${H.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>${rows.slice(1,8).map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>
+   <label style="display:block;margin:10px 0;font-size:14px"><input type="checkbox" id="mUpd" checked> Atualizar clientes com o mesmo código em vez de duplicar</label>
+   <div class="row"><button class="btn p" id="bImp">Importar clientes</button></div>`;
+  $('#bImp').onclick=doImport;
+}
+function doImport(){
+  const m={};Object.keys(ALIAS).forEach(k=>m[k]=+$('#m_'+k).value);
+  if(m.nome<0)return toast('Escolha a coluna do nome');
+  const upd=$('#mUpd').checked;let add=0,up=0;
+  for(const r of impRows.slice(1)){
+    const g=k=>m[k]>=0?String(r[m[k]]??'').trim():'';
+    const o={codigo:g('codigo'),nome:g('nome'),endereco:g('endereco'),numero:g('numero'),bairro:g('bairro'),cidade:g('cidade'),uf:g('uf'),cep:g('cep'),telefone:g('telefone'),obs:g('obs'),lat:num(g('lat')),lng:num(g('lng'))};
+    if(!o.nome)continue;
+    if(o.lat!=null&&(Math.abs(o.lat)>90||Math.abs(o.lng)>180)){o.lat=o.lng=null}
+    const ex=upd&&o.codigo&&S.clients.find(c=>c.codigo===o.codigo);
+    if(ex){Object.assign(ex,o,{lat:o.lat??ex.lat,lng:o.lng??ex.lng});up++}else{S.clients.push({id:uid(),...o});add++}
+  }
+  save();fitted=false;$('#impMap').innerHTML='';$('#taImp').value='';setTab('clientes');renderAll();
+  const pend=S.clients.filter(c=>!hasXY(c)).length;
+  toast(`${add} clientes novos, ${up} atualizados.${pend?' Agora clique em "Localizar endereços sem coordenadas".':''}`);
+}
+$('#bParse').onclick=()=>showMapping(parseText($('#taImp').value));
+$('#fImp').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(/\.xlsx?$/i.test(f.name)){
+    try{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
+      showMapping(XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).filter(r=>r.some(x=>String(x).trim())))}
+    catch(err){toast('Não consegui ler o Excel. Salve como CSV e tente de novo.')}
+  }else{
+    const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(buf);
+    showMapping(parseText(t));
+  }
+  e.target.value='';
+};
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+$('#bSample').onclick=()=>{$('#taImp').value=SAMPLE;showMapping(parseText(SAMPLE))};
+const SAMPLE=`codigo;nome;endereco;numero;bairro;cidade;uf;cep;telefone;latitude;longitude
+C001;Padaria Exemplo Paulista;Avenida Paulista;1578;Bela Vista;São Paulo;SP;01310-200;(11) 0000-0001;-23,5614;-46,6559
+C002;Mercado Exemplo Pinheiros;Rua dos Pinheiros;500;Pinheiros;São Paulo;SP;05422-001;(11) 0000-0002;-23,5655;-46,6847
+C003;Farmácia Exemplo Vila Mariana;Rua Domingos de Morais;1000;Vila Mariana;São Paulo;SP;04010-100;(11) 0000-0003;-23,5893;-46,6366
+C004;Loja Exemplo Moema;Avenida Ibirapuera;2000;Moema;São Paulo;SP;04029-100;(11) 0000-0004;-23,6010;-46,6648
+C005;Restaurante Exemplo Liberdade;Rua Galvão Bueno;200;Liberdade;São Paulo;SP;01506-000;(11) 0000-0005;-23,5585;-46,6350
+C006;Empório Exemplo Santana;Rua Voluntários da Pátria;1500;Santana;São Paulo;SP;02011-000;(11) 0000-0006;-23,5040;-46,6255
+C007;Bar Exemplo Tatuapé;Rua Tuiuti;1200;Tatuapé;São Paulo;SP;03307-000;(11) 0000-0007;-23,5420;-46,5760
+C008;Açougue Exemplo Lapa;Rua Doze de Outubro;300;Lapa;São Paulo;SP;05073-000;(11) 0000-0008;-23,5235;-46,7020
+C009;Papelaria Exemplo Butantã;Avenida Vital Brasil;800;Butantã;São Paulo;SP;05503-000;(11) 0000-0009;-23,5710;-46,7085
+C010;Hortifruti Exemplo Mooca;Rua da Mooca;2500;Mooca;São Paulo;SP;03104-000;(11) 0000-0010;-23,5560;-46,6000
+C011;Pet Shop Exemplo Perdizes;Rua Cardoso de Almeida;900;Perdizes;São Paulo;SP;05013-000;(11) 0000-0011;-23,5375;-46,6745
+C012;Conveniência Exemplo Itaim;Rua João Cachoeira;400;Itaim Bibi;São Paulo;SP;04535-000;(11) 0000-0012;-23,5850;-46,6770`;
+
+/* ---------- abas e render ---------- */
+function setTab(t){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+function renderAll(){renderClients();renderRoutes();renderAgenda();renderMap()}
+renderAll();
+if(!S.clients.length)setTab('importar');
+}
+</script>
+</body>
+</html>
