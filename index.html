@@ -125,6 +125,7 @@ table.ag td:hover{background:#f6fafb}
         <option value="">Todos os clientes</option>
         <option value="semrota">Sem rota</option>
         <option value="semcoord">Sem coordenadas</option>
+        <option value="aprox">Posição aproximada (conferir)</option>
         <option value="ativa">Na rota ativa</option>
       </select>
       <button class="btn" id="bNewCli">+ Novo cliente</button>
@@ -318,6 +319,7 @@ function filteredClients(){
   return S.clients.filter(c=>{
     if(f==='semrota'&&routesOf(c.id).length)return false;
     if(f==='semcoord'&&hasXY(c))return false;
+    if(f==='aprox'&&c.geo!=='aprox')return false;
     if(f==='ativa'&&!(a&&a.paradas.includes(c.id)))return false;
     if(!q)return true;
     return [c.nome,c.codigo,fullAddr(c),c.telefone].join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q);
@@ -333,7 +335,7 @@ function renderClients(){
       <span class="dot" style="background:${col||'#fff'}"></span>
       <div class="t"><div class="n">${esc(c.nome)} ${c.codigo?`<span class="tag">${esc(c.codigo)}</span>`:''}</div>
       <div class="ad">${esc(fullAddr(c))}</div>
-      <div>${hasXY(c)?'':'<span class="tag w">sem coordenadas</span> '}${rs.map(r=>`<span class="tag" style="color:${r.cor}">${esc(r.nome)}</span>`).join(' ')}</div></div>
+      <div>${hasXY(c)?(c.geo==='aprox'?'<span class="tag w">posição aproximada</span> ':''):'<span class="tag w">sem coordenadas</span> '}${rs.map(r=>`<span class="tag" style="color:${r.cor}">${esc(r.nome)}</span>`).join(' ')}</div></div>
       ${a?`<button class="btn s ${inA?'d':''}" data-add="${c.id}" title="${inA?'Tirar da':'Adicionar à'} rota ativa">${inA?'✓ na rota':'+ rota'}</button>`:''}
       <button class="btn s" data-ed="${c.id}" title="Editar">✎</button></li>`}).join('')||'<p class="muted">Nenhum cliente. Vá na aba Importar ou clique em "+ Novo cliente".</p>';
   $('#cliMore').textContent=list.length>max?`Mostrando ${max} de ${list.length}. Use a busca para refinar.`:`${list.length} de ${S.clients.length} clientes`;
@@ -377,7 +379,7 @@ function editClient(id){
   $('#cCancel').onclick=closeModal;
   $('#cPick').onclick=()=>{if(commit()){closeModal();setPick({type:'client',id:c.id},'Clique no mapa para posicionar '+c.nome)}};
   $('#cGeo').onclick=async()=>{const o=read();$('#cMsg').textContent='Procurando...';const r=await geocode(o);
-    if(r){$('#c_lat').value=r.lat;$('#c_lng').value=r.lng;$('#cMsg').textContent='Encontrado: '+r.label}else $('#cMsg').textContent='Não encontrado. Confira o endereço ou use "Marcar no mapa".'};
+    if(r){$('#c_lat').value=r.lat;$('#c_lng').value=r.lng;$('#cMsg').textContent=(r.exato?'Encontrado: ':'Aproximado (confira no mapa): ')+r.label}else $('#cMsg').textContent='Não encontrado. Confira o endereço ou use "Marcar no mapa".'};
   if(id)$('#cDel').onclick=()=>{if(!confirm('Excluir '+c.nome+'? Ele sai de todas as rotas.'))return;S.clients=S.clients.filter(x=>x.id!==id);S.routes.forEach(r=>r.paradas=r.paradas.filter(x=>x!==id));save();closeModal();renderAll()};
 }
 function openModal(h){$('#mbox').innerHTML=h;$('#modal').classList.add('on')}
@@ -388,23 +390,25 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()})
 let geoRunning=false,geoStop=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function nomi(params){
-  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR&'+new URLSearchParams(params);
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=br&accept-language=pt-BR&'+new URLSearchParams(params);
   const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
-  return j[0]?{lat:+(+j[0].lat).toFixed(6),lng:+(+j[0].lon).toFixed(6),label:j[0].display_name}:null;
+  return j[0]?{lat:+(+j[0].lat).toFixed(6),lng:+(+j[0].lon).toFixed(6),label:j[0].display_name,exato:!!(j[0].address&&j[0].address.house_number),tipo:j[0].category}:null;
 }
 async function geocode(c){
   const street=[c.numero,c.endereco].filter(Boolean).join(' ');
   const tries=[];
   if(c.endereco&&c.cidade)tries.push({street,city:c.cidade,state:c.uf||'',country:'Brasil'});
+  if(c.endereco&&c.bairro&&c.cidade)tries.push({q:[c.endereco+(c.numero?', '+c.numero:''),c.bairro,c.cidade,c.uf].filter(Boolean).join(', ')});
   if(c.endereco)tries.push({q:fullAddr(c)+', Brasil'});
   if(c.cep)tries.push({postalcode:c.cep.replace(/\D/g,'').replace(/(\d{5})(\d{3})/,'$1-$2'),country:'Brasil'});
   if(c.endereco&&c.cidade)tries.push({q:[c.endereco,c.bairro,c.cidade,c.uf].filter(Boolean).join(', ')});
+  let best=null;
   for(const t of tries){
     for(const k in t)if(!t[k])delete t[k];
-    try{const r=await nomi(t);if(r)return r}catch(e){console.warn(e)}
+    try{const r=await nomi(t);if(r&&r.exato)return r;if(r&&!best)best=r}catch(e){console.warn(e)}
     await sleep(1100);
   }
-  return null;
+  return best;
 }
 $('#bGeo').onclick=async()=>{
   if(geoRunning){geoStop=true;return}
@@ -416,14 +420,14 @@ $('#bGeo').onclick=async()=>{
   for(let i=0;i<pend2.length&&!geoStop;i++){
     const c=pend2[i];$('#geoInfo').textContent=`${i+1}/${pend2.length}: ${c.nome}`;
     const r=await geocode(c);
-    if(r){c.lat=r.lat;c.lng=r.lng;c.geo='auto';ok++}else{c.geo='falhou';fail++}
+    if(r){c.lat=r.lat;c.lng=r.lng;c.geo=r.exato?'auto':'aprox';ok++}else{c.geo='falhou';fail++}
     $('#prog i').style.width=((i+1)/pend2.length*100)+'%';
     save(false);if(i%5===0)renderMap();
     await sleep(1100);
   }
   geoRunning=false;$('#bGeo').textContent='Localizar endereços sem coordenadas';$('#prog').hidden=true;
   undo=[];fitted=false;renderAll();
-  toast(`${ok} localizados, ${fail} não encontrados${fail?'. Filtre "Sem coordenadas" e marque no mapa.':''}`);
+  const ap=S.clients.filter(c=>c.geo==='aprox').length;toast(`${ok} localizados, ${fail} não encontrados${ap?', '+ap+' com posição aproximada (filtre "Posição aproximada" para conferir)':''}.`);
 };
 
 /* ---------- rotas ---------- */
